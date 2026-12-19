@@ -1,0 +1,23 @@
+name: Bug Report
+description: Report a gameplay crash, console error, visual glitch, or broken mechanic.
+title: "[BUG] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting a bug! Please note that this repository also uses automated `[SA3D-SYNC]` issues as a structured **data storage intake** for leaderboards and clans. Do **not** submit free-form chat here.
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Describe the bug clearly and how to reproduce it.
+    validations:
+      required: true
+  - type: textarea
+    id: console_log
+    attributes:
+      label: Console Errors / Version
+      description: Paste any browser console error messages and the app version shown in the menu.
+    validations:
+      required: false

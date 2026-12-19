@@ -14,11 +14,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  process-sync:
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      startsWith(github.event.issue.title, '[SA3D-SYNC]') ||
-      contains(github.event.issue.labels.*.name, 'data-sync')
+  process-issue:
     runs-on: ubuntu-latest
 
     steps:
@@ -32,12 +28,14 @@ jobs:
         with:
           node-version: "20"
 
-      - name: Run Manager Bot validation and database update
+      - name: Run Manager Bot (Sync Validation & Issue Onboarding)
         id: bot
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_LABELS: ${{ toJSON(github.event.issue.labels.*.name) }}
           ISSUE_BODY: ${{ github.event.issue.body }}
         run: node scripts/manager-bot.mjs
 

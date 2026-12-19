@@ -156,3 +156,88 @@ test('Phase 1: committed data/*.json schemas exist and are valid empty v1 struct
   assert.ok(Array.isArray(lb.topPlayers));
   assert.ok(Array.isArray(lb.topClans));
 });
+
+import { classifyIssue, buildOnboardingComment } from '../scripts/manager-bot.mjs';
+import { fetchOnlineData, getClanWarRoster } from '../js/onlineData.js';
+import { createMultiplayerSession, parseRoomFromSearch } from '../js/multiplayer.js';
+import { isSimulationActive } from '../js/logic.js';
+
+test('Issue Tracker onboarding templates disable blank issues & bot classifies issue types', () => {
+  const cfg = fs.readFileSync(path.resolve(process.cwd(), '.github/ISSUE_TEMPLATE/config.yml'), 'utf8');
+  assert.match(cfg, /blank_issues_enabled:\s*false/);
+  for (const tpl of ['bug_report.yml', 'feature_request.yml', 'data_storage_notice.yml']) {
+    const content = fs.readFileSync(path.resolve(process.cwd(), '.github/ISSUE_TEMPLATE', tpl), 'utf8');
+    assert.ok(content.length > 100);
+  }
+
+  assert.equal(classifyIssue({ title: '[SA3D-SYNC] SA3D-12345678 Hero', labels: [] }), 'sync');
+  assert.equal(classifyIssue({ title: 'score', labels: ['data-sync'] }), 'sync');
+  assert.equal(classifyIssue({ title: '[BUG] Crash on start', labels: [] }), 'bug');
+  assert.equal(classifyIssue({ title: 'Idea', labels: ['enhancement'] }), 'feature');
+  assert.equal(classifyIssue({ title: 'hello random text', labels: [] }), 'needs_onboarding');
+
+  const msg = buildOnboardingComment();
+  assert.match(msg, /Bug Report/);
+  assert.match(msg, /Feature Request/);
+  assert.match(msg, /SA3D-SYNC/);
+});
+
+test('Phase 3: onlineData.js uses cache-busting (?t= & no-store), handles failures & builds Clan War roster', async () => {
+  const calls = [];
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url, opts) => {
+    calls.push({ url: String(url), cache: opts?.cache });
+    if (String(url).includes('users.json')) {
+      return { ok: true, json: async () => ({ schemaVersion: 1, users: { 'SA3D-11111111': { userId: 'SA3D-11111111', username: 'Lead', heroSkin: 'Xbot', weaponTier: 5, highScore: 9000, level: 10 } } }) };
+    }
+    if (String(url).includes('clans.json')) {
+      return { ok: true, json: async () => ({ schemaVersion: 1, clans: { NOVA: { clanId: 'NOVA', members: ['SA3D-11111111'] } } }) };
+    }
+    return { ok: false, status: 503 };
+  };
+  try {
+    const res = await fetchOnlineData('./data');
+    assert.equal(calls.length, 3);
+    for (const c of calls) {
+      assert.match(c.url, /\?t=\d+/);
+      assert.equal(c.cache, 'no-store');
+    }
+    assert.equal(res.ok, false);
+    assert.equal(res.errors.length, 1);
+    const roster = getClanWarRoster(res.usersDb, res.clansDb, 'nova', 5);
+    assert.equal(roster.length, 1);
+    assert.equal(roster[0].heroSkin, 'xbot');
+    assert.equal(roster[0].weaponTier, 5);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+
+  // Pause Gate must block simulation whenever Online drawer is open
+  assert.equal(isSimulationActive({ started: true, onlineOpen: true }), false);
+  assert.equal(isSimulationActive({ started: true, onlineOpen: false }), true);
+});
+
+test('Phase 4: multiplayer.js parses ?clan/?room, enforces lean sync & drops invalid packets', () => {
+  assert.deepEqual(parseRoomFromSearch('?clan=nova'), { mode: 'clan', roomId: 'CLAN-NOVA', label: 'Clan NOVA' });
+  assert.deepEqual(parseRoomFromSearch('?room=ab23cd'), { mode: 'room', roomId: 'AB23CD', label: 'Room AB23CD' });
+  assert.equal(parseRoomFromSearch('?clan=invalid!'), null);
+
+  let lastAction = null;
+  const session = createMultiplayerSession({
+    localProfile: { userId: 'SA3D-AAAAAAAA', username: 'HostHero', heroSkin: 'Soldier', level: 5 },
+    onRemoteAction: (_peer, pkt) => { lastAction = pkt; },
+  });
+  session.joinRoom('CLAN-NOVA');
+  assert.equal(session.getActiveRoom(), 'CLAN-NOVA');
+
+  session._injectMessageForTest('SA3D-BBBBBBBB', { v: 1, t: 'state', x: 10, y: 1, z: -5, ry: 0.5, heroKey: 'xbot', alive: true });
+  session._injectMessageForTest('SA3D-BBBBBBBB', { v: 1, t: 'eval' }); // dropped
+  session._injectMessageForTest('SA3D-BBBBBBBB', { v: 1, t: 'action', action: 'ultra' });
+
+  const peers = session.getInterpolatedPeers(1);
+  assert.equal(peers.length, 1);
+  assert.equal(peers[0].interpolated.x, 10);
+  assert.equal(lastAction.action, 'ultra');
+  session.leaveRoom();
+  assert.equal(session.getActiveRoom(), null);
+});

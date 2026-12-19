@@ -15,7 +15,7 @@ import {
   STORY_CHAPTERS,
   VEHICLE_SHOP,
   WEAPON_TIERS,
-} from './config.js?v=7.6.4';
+} from './config.js?v=7.7.0';
 import {
   applyXpGain,
   assignDistinctMissileTargets,
@@ -44,15 +44,25 @@ import {
   isSimulationActive,
   shouldTriggerGroundSlam,
   xpForLevel,
-} from './logic.js?v=7.6.4';
-import { buildWorld } from './world.js?v=7.6.4';
-import { HumanCharacter } from './character.js?v=7.6.4';
-import { ArenaVehicle } from './vehicles.js?v=7.6.4';
-import { installGlobalErrorLogging, logger } from './logger.js?v=7.6.4';
-import { MechanicalPet } from './pets.js?v=7.6.4';
-import { InputController } from './input.js?v=7.6.4';
-import { sfx } from './audio.js?v=7.6.4';
-import { UpdateWatcher, reloadWithCacheBust } from './updater.js?v=7.6.4';
+} from './logic.js?v=7.7.0';
+import { buildWorld } from './world.js?v=7.7.0';
+import { HumanCharacter } from './character.js?v=7.7.0';
+import { ArenaVehicle } from './vehicles.js?v=7.7.0';
+import { installGlobalErrorLogging, logger } from './logger.js?v=7.7.0';
+import { MechanicalPet } from './pets.js?v=7.7.0';
+import { InputController } from './input.js?v=7.7.0';
+import { sfx } from './audio.js?v=7.7.0';
+import {
+  USER_PROFILE_STORAGE_KEY,
+  buildGitHubSyncUrl,
+  createUserRecord,
+  loadOrCreateLocalUserProfile,
+  sanitizeNickname,
+  validateClanId,
+} from './profile.js?v=7.7.0';
+import { fetchOnlineData, getClanWarRoster } from './onlineData.js?v=7.7.0';
+import { createMultiplayerSession, parseRoomFromSearch } from './multiplayer.js?v=7.7.0';
+import { UpdateWatcher, reloadWithCacheBust } from './updater.js?v=7.7.0';
 import {
   MAX_IMPORT_BYTES,
   buildSaveEnvelope,
@@ -61,7 +71,7 @@ import {
   loadGameFromBrowser,
   sanitizeAndMigrateSave,
   saveGameToBrowser,
-} from './storage.js?v=7.6.4';
+} from './storage.js?v=7.7.0';
 
 installGlobalErrorLogging();
 const isDesktopClient = typeof window !== 'undefined'
@@ -121,6 +131,22 @@ const dom = {
   btnBuyHeal: document.getElementById('btn-buy-heal'),
   btnMissile: document.getElementById('btn-action-missile'),
   btnVehicle: document.getElementById('btn-action-vehicle'),
+  btnOpenOnline: document.getElementById('btn-open-online'),
+  btnCloseOnline: document.getElementById('btn-close-online'),
+  onlineDrawer: document.getElementById('online-drawer'),
+  onlineUserId: document.getElementById('online-user-id'),
+  inputOnlineUsername: document.getElementById('input-online-username'),
+  inputOnlineClan: document.getElementById('input-online-clan'),
+  btnOnlineSave: document.getElementById('btn-online-save'),
+  linkOnlineSync: document.getElementById('link-online-sync'),
+  btnOnlineRefresh: document.getElementById('btn-online-refresh'),
+  onlineStatus: document.getElementById('online-status'),
+  inputP2pRoom: document.getElementById('input-p2p-room'),
+  btnP2pJoin: document.getElementById('btn-p2p-join'),
+  btnP2pLeave: document.getElementById('btn-p2p-leave'),
+  p2pStatus: document.getElementById('p2p-status'),
+  onlineSoloList: document.getElementById('online-solo-list'),
+  onlineClanList: document.getElementById('online-clan-list'),
   btnOpenUpgrades: document.getElementById('btn-open-upgrades'),
   btnCloseUpgrades: document.getElementById('btn-close-upgrades'),
   btnToggleMenu: document.getElementById('btn-toggle-menu'),
@@ -297,6 +323,7 @@ function isSimCurrentlyActive() {
     dialogueOpen: !dom.dialogueCard.classList.contains('hidden'),
     menuOpen: !dom.drawer.classList.contains('hidden'),
     mainMenuOpen: !dom.mainMenu.classList.contains('hidden'),
+    onlineOpen: Boolean(dom.onlineDrawer && !dom.onlineDrawer.classList.contains('hidden')),
   });
 }
 
@@ -3670,3 +3697,215 @@ function animate(now) {
 }
 
 requestAnimationFrame(animate);
+
+// --- Phase 3 & Phase 4: Online Profile, Cache-Busted Leaderboards, AI Clan War & P2P Session ---
+const onlineProfile = loadOrCreateLocalUserProfile(window.localStorage);
+let cachedOnlineData = null;
+
+function syncProfileRecordFromGame() {
+  const hero = getHero();
+  const updated = createUserRecord({
+    userId: onlineProfile.userId,
+    username: dom.inputOnlineUsername ? dom.inputOnlineUsername.value || onlineProfile.username : onlineProfile.username,
+    clanId: dom.inputOnlineClan ? dom.inputOnlineClan.value : onlineProfile.clanId,
+    heroSkin: hero ? hero.spec.id : state.selectedHeroKey,
+    weaponTier: state.weaponTier || 1,
+    highScore: Math.max(onlineProfile.highScore || 0, Math.round(state.shards || 0)),
+    level: state.level || 1,
+  });
+  Object.assign(onlineProfile, updated);
+  try {
+    window.localStorage.setItem(USER_PROFILE_STORAGE_KEY, JSON.stringify(onlineProfile));
+  } catch (err) {
+    logger.warn('Profile', 'Could not persist local online profile', { error: String(err) });
+  }
+  if (dom.onlineUserId) dom.onlineUserId.textContent = `ID: ${onlineProfile.userId}`;
+  if (dom.inputOnlineUsername) dom.inputOnlineUsername.value = onlineProfile.username;
+  if (dom.inputOnlineClan) dom.inputOnlineClan.value = onlineProfile.clanId;
+  if (dom.linkOnlineSync) {
+    const url = buildGitHubSyncUrl('JONIMONI09/solaris-arena-3d', onlineProfile);
+    if (url) dom.linkOnlineSync.href = url;
+  }
+}
+
+const p2pSession = createMultiplayerSession({
+  localProfile: onlineProfile,
+  onPeerUpdate: (peer) => {
+    if (dom.p2pStatus) {
+      dom.p2pStatus.textContent = `Room ${p2pSession.getActiveRoom()} · Peers: ${p2pSession.getPeers().length}`;
+    }
+    logger.debug('Multiplayer', `Peer updated: ${peer.username}`);
+  },
+  onPeerLeave: () => {
+    if (dom.p2pStatus && p2pSession.getActiveRoom()) {
+      dom.p2pStatus.textContent = `Room ${p2pSession.getActiveRoom()} · Peers: ${p2pSession.getPeers().length}`;
+    }
+  },
+  onRemoteAction: (peer, pkt) => {
+    logger.debug('Multiplayer', `Remote ${pkt.t} from ${peer.username}: ${pkt.action || pkt.emote || ''}`);
+  },
+});
+
+async function spawnClanWarSquad(clanId) {
+  if (!cachedOnlineData) return;
+  const roster = getClanWarRoster(cachedOnlineData.usersDb, cachedOnlineData.clansDb, clanId, 5);
+  if (roster.length === 0) {
+    showEventBanner(`CLAN ${clanId} HAS NO MEMBERS YET`);
+    return;
+  }
+  const hero = getHero();
+  for (let i = 0; i < roster.length; i++) {
+    const m = roster[i];
+    const angle = (i / Math.max(1, roster.length)) * Math.PI * 2;
+    const safe = findSafeSpawnPosition(
+      (hero ? hero.position.x : 0) + Math.cos(angle) * 18,
+      (hero ? hero.position.z : 0) + Math.sin(angle) * 18,
+      world.colliders,
+      ARENA_HALF_SIZE
+    );
+    const tierObj = WEAPON_TIERS.find((w) => w.tier === m.weaponTier) || WEAPON_TIERS[0];
+    const bot = await HumanCharacter.create(m.heroSkin, {
+      name: `[${clanId}] ${m.username}`,
+      team: 'enemy',
+      maxHp: 220 + m.level * 28,
+      weaponId: tierObj.id,
+      x: safe.x,
+      z: safe.z,
+    });
+    scene.add(bot.root);
+    state.characters.push(bot);
+  }
+  if (dom.onlineDrawer) dom.onlineDrawer.classList.add('hidden');
+  showEventBanner(`CLAN WAR VS ${clanId} (${roster.length} FIGHTERS)!`);
+  logger.info('ClanWar', `Spawned ${roster.length} AI fighters from clan ${clanId}`);
+}
+
+function renderOnlineLists(data) {
+  if (dom.onlineSoloList) {
+    dom.onlineSoloList.textContent = '';
+    const players = data.leaderboard.topPlayers || [];
+    if (players.length === 0) {
+      const empty = document.createElement('p');
+      empty.className = 'hint-text';
+      empty.textContent = 'No synced players yet. Use Sync Score / Profile to appear here!';
+      dom.onlineSoloList.appendChild(empty);
+    } else {
+      for (const p of players.slice(0, 25)) {
+        const row = document.createElement('div');
+        row.className = 'upgrade-item';
+        const info = document.createElement('div');
+        info.className = 'upgrade-info';
+        const name = document.createElement('div');
+        name.className = 'upgrade-name';
+        name.textContent = `#${p.rank} ${sanitizeNickname(p.username, 'Pilot')}${p.clanId ? ` [${p.clanId}]` : ''}`;
+        const desc = document.createElement('div');
+        desc.className = 'upgrade-desc';
+        desc.textContent = `${p.heroSkin} · Weapon T${p.weaponTier} · Score ${p.highScore}`;
+        info.append(name, desc);
+        row.appendChild(info);
+        dom.onlineSoloList.appendChild(row);
+      }
+    }
+  }
+
+  if (dom.onlineClanList) {
+    dom.onlineClanList.textContent = '';
+    const clans = data.leaderboard.topClans || [];
+    if (clans.length === 0) {
+      const empty = document.createElement('p');
+      empty.className = 'hint-text';
+      empty.textContent = 'No clans registered yet. Enter a Clan ID and sync your profile!';
+      dom.onlineClanList.appendChild(empty);
+    } else {
+      for (const c of clans.slice(0, 25)) {
+        const row = document.createElement('div');
+        row.className = 'upgrade-item';
+        const info = document.createElement('div');
+        info.className = 'upgrade-info';
+        const name = document.createElement('div');
+        name.className = 'upgrade-name';
+        name.textContent = `#${c.rank} [${c.clanId}]`;
+        const desc = document.createElement('div');
+        desc.className = 'upgrade-desc';
+        desc.textContent = `${c.memberCount} members · Total Score ${c.totalScore}`;
+        info.append(name, desc);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'upgrade-buy-btn';
+        btn.textContent = 'Fight AI';
+        btn.addEventListener('click', () => { spawnClanWarSquad(c.clanId); });
+        row.append(info, btn);
+        dom.onlineClanList.appendChild(row);
+      }
+    }
+  }
+}
+
+async function refreshOnlineLeaderboard() {
+  if (dom.onlineStatus) dom.onlineStatus.textContent = 'Fetching fresh online data...';
+  const data = await fetchOnlineData('./data');
+  cachedOnlineData = data;
+  renderOnlineLists(data);
+  if (dom.onlineStatus) {
+    dom.onlineStatus.textContent = data.ok
+      ? `Live data updated (${new Date(data.fetchedAt).toLocaleTimeString()})`
+      : `Loaded with fallback (${data.errors.join(', ') || 'offline'})`;
+  }
+}
+
+if (dom.btnOpenOnline && dom.onlineDrawer) {
+  dom.btnOpenOnline.addEventListener('click', () => {
+    const isHidden = dom.onlineDrawer.classList.contains('hidden');
+    dom.onlineDrawer.classList.toggle('hidden', !isHidden);
+    if (isHidden) {
+      dom.upgradeDrawer.classList.add('hidden');
+      dom.drawer.classList.add('hidden');
+      syncProfileRecordFromGame();
+      refreshOnlineLeaderboard();
+    }
+  });
+}
+if (dom.btnCloseOnline && dom.onlineDrawer) {
+  dom.btnCloseOnline.addEventListener('click', () => {
+    dom.onlineDrawer.classList.add('hidden');
+  });
+}
+if (dom.btnOnlineSave) {
+  dom.btnOnlineSave.addEventListener('click', () => {
+    const badClan = dom.inputOnlineClan && validateClanId(dom.inputOnlineClan.value) === null;
+    if (badClan) {
+      if (dom.onlineStatus) dom.onlineStatus.textContent = 'Invalid Clan ID (use 2-12 chars: A-Z, 0-9, hyphen).';
+      return;
+    }
+    syncProfileRecordFromGame();
+    if (dom.onlineStatus) dom.onlineStatus.textContent = 'Saved local profile & refreshed Sync link.';
+  });
+}
+if (dom.btnOnlineRefresh) {
+  dom.btnOnlineRefresh.addEventListener('click', () => { refreshOnlineLeaderboard(); });
+}
+if (dom.btnP2pJoin) {
+  dom.btnP2pJoin.addEventListener('click', () => {
+    const code = (dom.inputP2pRoom?.value || onlineProfile.clanId || 'LOBBY').trim().toUpperCase();
+    const joined = p2pSession.joinRoom(code);
+    if (dom.p2pStatus) {
+      dom.p2pStatus.textContent = joined
+        ? `Joined ${joined} (local BroadcastChannel ready; peers: ${p2pSession.getPeers().length})`
+        : 'Enter a valid room or clan code.';
+    }
+  });
+}
+if (dom.btnP2pLeave) {
+  dom.btnP2pLeave.addEventListener('click', () => {
+    p2pSession.leaveRoom();
+    if (dom.p2pStatus) dom.p2pStatus.textContent = 'Offline (local single-player).';
+  });
+}
+
+// Auto-join room from shareable URL (?clan=NOVA or ?room=XXXXXX)
+const autoRoom = parseRoomFromSearch(window.location.search);
+if (autoRoom) {
+  p2pSession.joinRoom(autoRoom.roomId);
+  if (dom.p2pStatus) dom.p2pStatus.textContent = `Auto-joined ${autoRoom.label}`;
+}
+syncProfileRecordFromGame();

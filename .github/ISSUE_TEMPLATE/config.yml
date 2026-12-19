@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Play Solaris Arena 3D Live
+    url: https://jonimoni09.github.io/solaris-arena-3d/
+    about: Launch the live game directly on GitHub Pages.
+  - name: Documentation & P2P Architecture
+    url: https://github.com/JONIMONI09/solaris-arena-3d/blob/main/docs/README.md
+    about: Read project rules, architecture, testing, and 2026 P2P hosting guides.

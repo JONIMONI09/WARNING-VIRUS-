@@ -1,0 +1,20 @@
+name: Data Sync & Storage Info (Automated)
+description: Explains how automated [SA3D-SYNC] player profile & clan storage works.
+title: "[SA3D-SYNC] "
+labels: ["data-sync"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Important:** This repository uses GitHub Issues as an automated **storage intake** for Solaris Arena 3D player profiles, clans, and leaderboards.
+
+        - Use the in-game **"Sync Score / Profile"** button to generate a valid JSON packet automatically.
+        - Do **not** type manual messages here — invalid or untyped issues are automatically replied to, labeled, closed, and locked by the **Solaris Manager Bot**.
+        - For bugs or ideas, please select **Bug Report** or **Feature Request** instead.
+  - type: textarea
+    id: payload
+    attributes:
+      label: Automated JSON Payload
+      description: Pre-filled automatically by the game's Sync button.
+    validations:
+      required: true

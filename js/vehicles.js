@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three/three.module.js';
-import { computeVehicleMobility } from './logic.js?v=7.6.4';
+import { computeVehicleMobility } from './logic.js?v=7.7.0';
 
 function mat(color, metalness = 0.65, roughness = 0.32) {
   return new THREE.MeshStandardMaterial({ color, metalness, roughness });

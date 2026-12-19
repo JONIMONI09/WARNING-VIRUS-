@@ -1,0 +1,29 @@
+name: Feature Request
+description: Propose a new gameplay feature, weapon, map, or multiplayer improvement.
+title: "[FEATURE] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please describe your idea concisely. Remember: this issue tracker is structured for **Bug Reports**, **Feature Requests**, and automated **`[SA3D-SYNC]` data storage packets** only.
+  - type: textarea
+    id: idea
+    attributes:
+      label: Feature Description
+      description: What problem does this solve or how should the feature work?
+    validations:
+      required: true
+  - type: dropdown
+    id: category
+    attributes:
+      label: Category
+      options:
+        - Gameplay / Combat
+        - Bodyguards / Squad / Pets
+        - Vehicles / Jets
+        - Multiplayer / P2P / Clans
+        - UI / Mobile Controls
+        - Performance / Bug Prevention
+    validations:
+      required: true

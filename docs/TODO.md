@@ -1,5 +1,14 @@
 # Solaris Arena 3D — Project TODO & Audit
 
+## Completed (v7.7.0 — Online System Phase 3, Phase 4 & Issue Onboarding)
+
+- [x] Add English Issue Tracker Onboarding (`.github/ISSUE_TEMPLATE/{config,bug_report,feature_request,data_storage_notice}.yml`) with `blank_issues_enabled: false`
+- [x] Upgrade `scripts/manager-bot.mjs` & `.github/workflows/game-manager-bot.yml` with `classifyIssue()`, structured `[ManagerBot]` logging, onboarding reply + `needs-type` label + close & lock for untyped issues
+- [x] **Phase 3**: Create `js/onlineData.js` with strict cache-busting (`?t=` + `cache: 'no-store'`), error recovery, and `getClanWarRoster()` for top-5 AI Clan Wars
+- [x] **Phase 3**: Wire **Online** HUD button & `#online-drawer` (Profile, `SA3D-XXXXXXXX` ID, Sync Score / Profile link, Solo Leaderboard, Clan Rankings, AI Clan War) into `index.html` and `js/main.js`, gated strictly by `onlineOpen` in `isSimulationActive()`
+- [x] **Phase 4**: Create lean, zero-CDN `js/multiplayer.js` with `?clan=` / `?room=` auto-join, rate limiting, packet allowlisting, and pluggable WebRTC transport hook (documented exact CSP `wss://` relay rules in `docs/MULTIPLAYER_P2P_2026.md`)
+- [x] Expand automated tests to **56/56** and stamp all internal ES module imports with `?v=7.7.0`
+
 ## Completed (v7.6.4 — Online System Phase 1 & Phase 2)
 
 - [x] **Phase 1**: Extend `js/profile.js` with persistent `SA3D-XXXXXXXX` `userId` generator/validator, `clanId` validator, `createUserRecord`, `loadOrCreateLocalUserProfile`, and `buildGitHubSyncUrl`

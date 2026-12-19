@@ -92,3 +92,13 @@ js/p2p-adapter.js   -> (Planned Phase 2) Thin transport wrapper for vendored Try
 - Cloudflare Durable Objects Free Plan & limits: `https://developers.cloudflare.com/durable-objects/platform/limits/`
 - Cloudflare Durable Objects pricing: `https://developers.cloudflare.com/durable-objects/platform/pricing/`
 - Cloudflare Workers WebSocket 32 MiB limit changelog: `https://developers.cloudflare.com/changelog/post/2025-10-31-increased-websocket-message-size-limit/`
+
+## 8. Phase 4 CSP Signaling Origin Allowlist (Trystero Reference)
+
+When vendoring a self-hosted Trystero build into `vendor/trystero/`, keep `script-src 'self'` unchanged and add **only** the required explicit WebSocket signaling endpoints to `connect-src`:
+
+- **Default Nostr strategy**: explicit `wss://` Nostr relay URLs returned by `defaultRelayUrls` (never `wss://*`).
+- **Self-hosted `@trystero-p2p/ws-relay`**: only your single relay URL (for example `wss://relay.<your-domain>`).
+- **Supabase/Firebase strategies**: only your project's `wss://` / `https://` endpoint.
+
+The shipped `js/multiplayer.js` module uses zero external CDNs, works out of the box across same-origin tabs via `BroadcastChannel`, enforces `js/p2p-protocol.js` packet validation + rate limiting, and supports auto-join via `?clan=NOVA` or `?room=XXXXXX`.

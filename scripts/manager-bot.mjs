@@ -379,12 +379,86 @@ async function githubRequest(endpoint, method, body, token) {
   return res.json();
 }
 
+
+/**
+ * Classifies an incoming GitHub issue into 'sync', 'bug', 'feature', or 'needs_onboarding'.
+ * Ensures users select a valid issue type and never misuse the data storage tracker.
+ */
+export function classifyIssue({ title = '', labels = [] } = {}) {
+  const safeTitle = String(title || '').trim();
+  const labelSet = new Set((Array.isArray(labels) ? labels : []).map((l) => String(l || '').toLowerCase()));
+  if (safeTitle.startsWith('[SA3D-SYNC]') || labelSet.has('data-sync')) {
+    return 'sync';
+  }
+  if (safeTitle.startsWith('[BUG]') || labelSet.has('bug')) {
+    return 'bug';
+  }
+  if (safeTitle.startsWith('[FEATURE]') || labelSet.has('enhancement')) {
+    return 'feature';
+  }
+  return 'needs_onboarding';
+}
+
+export function buildOnboardingComment() {
+  return [
+    '**Solaris Arena 3D — Issue Tracker Onboarding**',
+    '',
+    'This repository uses GitHub Issues for **three structured purposes only**:',
+    '- **Bug Report** (`[BUG]`, label: `bug`) — crashes, glitches, or console errors.',
+    '- **Feature Request** (`[FEATURE]`, label: `enhancement`) — new ideas or improvements.',
+    '- **Automated Data Storage** (`[SA3D-SYNC]`, label: `data-sync`) — generated automatically by the in-game **Sync Score / Profile** button.',
+    '',
+    'Because this issue does not have a valid issue type selected, it has been automatically labeled **`needs-type`**, **closed**, and **locked**. Please open a new issue using one of the structured forms.',
+    '',
+    '_Note: GitHub Actions tokens cannot delete issues directly; closing and locking keeps the tracker clean._',
+  ].join('\n');
+}
+
 async function runCli() {
+  const issueTitle = process.env.ISSUE_TITLE || '';
+  const issueLabelsRaw = process.env.ISSUE_LABELS || '[]';
+  let issueLabels = [];
+  try {
+    const parsedLabels = JSON.parse(issueLabelsRaw);
+    if (Array.isArray(parsedLabels)) issueLabels = parsedLabels;
+  } catch {
+    issueLabels = [];
+  }
   const issueBody = process.env.ISSUE_BODY || '';
   const issueNumber = Number(process.env.ISSUE_NUMBER || '0');
   const repo = process.env.GITHUB_REPOSITORY || '';
   const token = process.env.GITHUB_TOKEN || '';
   const dataDir = path.resolve(process.cwd(), 'data');
+  const issueType = classifyIssue({ title: issueTitle, labels: issueLabels });
+
+  console.log(`[ManagerBot] ${new Date().toISOString()} issue=#${issueNumber} type=${issueType}`);
+
+  if (issueType === 'bug' || issueType === 'feature') {
+    console.log(`[ManagerBot] Valid ${issueType} issue — no database action needed.`);
+    if (process.env.GITHUB_OUTPUT) {
+      fs.appendFileSync(process.env.GITHUB_OUTPUT, 'accepted=false\n', 'utf8');
+    }
+    return;
+  }
+
+  if (issueType === 'needs_onboarding' && issueNumber > 0) {
+    const onboardMsg = buildOnboardingComment();
+    console.log('[ManagerBot] Untyped issue — posting onboarding guide, closing & locking.');
+    if (process.env.GITHUB_OUTPUT) {
+      fs.appendFileSync(process.env.GITHUB_OUTPUT, 'accepted=false\n', 'utf8');
+    }
+    if (repo && token) {
+      await githubRequest(`/repos/${repo}/issues/${issueNumber}/comments`, 'POST', { body: onboardMsg }, token);
+      await githubRequest(`/repos/${repo}/issues/${issueNumber}/labels`, 'POST', { labels: ['needs-type'] }, token);
+      await githubRequest(`/repos/${repo}/issues/${issueNumber}`, 'PATCH', { state: 'closed' }, token);
+      try {
+        await githubRequest(`/repos/${repo}/issues/${issueNumber}/lock`, 'PUT', { lock_reason: 'off-topic' }, token);
+      } catch (err) {
+        console.warn('[ManagerBot] Lock skipped:', err.message);
+      }
+    }
+    return;
+  }
 
   const result = processSubmissionFiles(dataDir, issueBody);
   const label = result.ok ? 'data-accepted' : 'data-rejected';
