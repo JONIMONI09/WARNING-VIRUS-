@@ -232,6 +232,7 @@ export class HumanCharacter {
     this.attackAnimTimer = 0;
 
     // Weapon bone attachment
+    this.handSocket = null;
     this.weaponMesh = null;
     this.weaponTierId = null;
     if (this.team !== 'mentor') {
@@ -271,17 +272,42 @@ export class HumanCharacter {
     this.root.updateMatrixWorld(true);
 
     if (this.rightHandBone) {
+      if (!this.handSocket) {
+        this.handSocket = new THREE.Group();
+        this.handSocket.name = 'weapon_hand_socket';
+        const cfg = this.spec.handSocket || {
+          offset: [0, 0, 0],
+          rotation: [0, 0, 0],
+        };
+        this.handSocket.position.set(cfg.offset[0], cfg.offset[1], cfg.offset[2]);
+        this.handSocket.rotation.set(cfg.rotation[0], cfg.rotation[1], cfg.rotation[2]);
+        this.rightHandBone.add(this.handSocket);
+      }
       this.rightHandBone.getWorldScale(tmpScale);
       const safeScale = Math.max(0.001, tmpScale.y);
       mesh.scale.setScalar(1 / safeScale);
-      this.rightHandBone.add(mesh);
+      this.handSocket.add(mesh);
     } else {
-      mesh.position.set(0.45, 1.05, 0.35);
+      mesh.position.set(0.45, 1.08, 0.35);
       this.root.add(mesh);
     }
 
     this.weaponMesh = mesh;
     this.weaponTierId = tierId;
+  }
+
+  getMuzzleWorldPosition(targetVec) {
+    if (this.weaponMesh && this.weaponMesh.userData && this.weaponMesh.userData.muzzle) {
+      this.root.updateMatrixWorld(true);
+      return this.weaponMesh.userData.muzzle.getWorldPosition(targetVec);
+    }
+    const fx = Math.sin(this.yaw);
+    const fz = Math.cos(this.yaw);
+    return targetVec.set(
+      this.position.x + fx * 0.9,
+      this.position.y + 1.28,
+      this.position.z + fz * 0.9
+    );
   }
 
   playAnimation(name, fadeDuration = 0.2) {

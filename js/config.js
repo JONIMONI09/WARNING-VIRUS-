@@ -10,6 +10,8 @@ export const MAX_ENEMIES = 6;
 export const MAX_ACTIVE_CRYSTALS = 12;
 
 export const REPO_SLUG = 'JONIMONI09/solaris-arena-3d';
+export const APP_VERSION = '3.1.0';
+export const APP_BUILD_TIMESTAMP = '2026-12-19T13:24:00Z';
 
 export const GRAPHICS_PRESETS = {
   low: {
@@ -135,6 +137,11 @@ export const CHARACTER_CATALOG = {
     url: 'assets/models/Soldier.glb',
     height: 1.84,
     forwardOffset: Math.PI,
+    // mixamorig:RightHand fingers extend along local +Y
+    handSocket: {
+      offset: [0.0, 8.2, 1.4],
+      rotation: [-1.42, 0.08, -0.06],
+    },
     clips: {
       idle: 'Idle',
       walk: 'Walk',
@@ -153,6 +160,11 @@ export const CHARACTER_CATALOG = {
     url: 'assets/models/Xbot.glb',
     height: 1.82,
     forwardOffset: 0,
+    // mixamorig:RightHand fingers extend along local -X
+    handSocket: {
+      offset: [-6.4, -0.6, 1.0],
+      rotation: [0.05, 1.52, -0.15],
+    },
     clips: {
       idle: 'idle',
       walk: 'walk',

@@ -137,3 +137,19 @@ export function canUnitDamage(attackerTeam, targetTeam) {
   }
   return targetTeam === 'enemy';
 }
+
+export function isProjectileBlockedByWorld(x, z, colliders, halfSize = ARENA_HALF_SIZE) {
+  if (Math.abs(x) >= halfSize - 0.6 || Math.abs(z) >= halfSize - 0.6) {
+    return true;
+  }
+  for (let i = 0; i < colliders.length; i++) {
+    const c = colliders[i];
+    const dx = x - c.x;
+    const dz = z - c.z;
+    const r = (c.r || 0.8) + 0.12;
+    if (dx * dx + dz * dz <= r * r) {
+      return true;
+    }
+  }
+  return false;
+}

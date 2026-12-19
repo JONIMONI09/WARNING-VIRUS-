@@ -14,6 +14,7 @@ import {
   canUnitDamage,
   computeHeroStats,
   getUpgradeCost,
+  isProjectileBlockedByWorld,
   isSimulationActive,
   shouldTriggerGroundSlam,
   xpForLevel,
@@ -22,7 +23,7 @@ import { buildWorld } from './world.js';
 import { HumanCharacter } from './character.js';
 import { InputController } from './input.js';
 import { sfx } from './audio.js';
-import { UpdateWatcher } from './updater.js';
+import { UpdateWatcher, reloadWithCacheBust } from './updater.js';
 
 const dom = {
   canvas: document.getElementById('scene-canvas'),
@@ -73,6 +74,7 @@ const dom = {
   btnOpenMainMenu: document.getElementById('btn-open-main-menu'),
   btnReset: document.getElementById('btn-reset'),
   ciStatusText: document.getElementById('ci-status-text'),
+  btnCheckUpdate: document.getElementById('btn-check-update'),
   dialogueCard: document.getElementById('dialogue-card'),
   dialogueSpeaker: document.getElementById('dialogue-speaker'),
   dialogueText: document.getElementById('dialogue-text'),
@@ -232,24 +234,93 @@ function spawnShockwaveRing(x, y, z, colorHex, maxScale = 12, duration = 0.48) {
   });
 }
 
+const tmpMuzzle = new THREE.Vector3();
+const muzzleLight = new THREE.PointLight(0x38bdf8, 0, 10, 2);
+scene.add(muzzleLight);
+let muzzleLightTimer = 0;
+
+function buildProjectileGroup(tier, colorHex, isEnemy) {
+  const group = new THREE.Group();
+  const coreMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const glowMat = new THREE.MeshBasicMaterial({
+    color: colorHex,
+    transparent: true,
+    opacity: 0.78,
+  });
+
+  if (!isEnemy && tier === 1) {
+    // Crescent plasma wave for Pulse Blade
+    const core = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.1, 0.24), coreMat);
+    const aura = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.18, 0.42), glowMat);
+    group.add(aura, core);
+  } else if (!isEnemy && tier === 3) {
+    // Heavy piercing Ion Orb
+    const core = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 12), coreMat);
+    const aura = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 12), glowMat);
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(0.48, 0.05, 8, 18),
+      glowMat
+    );
+    group.add(aura, core, ring);
+  } else if (!isEnemy && tier >= 4) {
+    // Solar Nova Hammer wave
+    const core = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.22, 0.42), coreMat);
+    const aura = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.36, 0.65), glowMat);
+    group.add(aura, core);
+  } else {
+    // High-velocity elongated plasma tracer bolt (Rifle / Bots)
+    const core = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.95, 8), coreMat);
+    core.rotation.x = Math.PI / 2;
+    const aura = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.1, 1.32, 8), glowMat);
+    aura.rotation.x = Math.PI / 2;
+    group.add(aura, core);
+  }
+  return group;
+}
+
+function spawnMuzzleFlash(pos, colorHex) {
+  const flash = new THREE.Mesh(
+    new THREE.SphereGeometry(0.26, 8, 8),
+    new THREE.MeshBasicMaterial({
+      color: colorHex,
+      transparent: true,
+      opacity: 0.95,
+    })
+  );
+  flash.position.copy(pos);
+  scene.add(flash);
+  state.effects.push({
+    type: 'ring',
+    mesh: flash,
+    maxScale: 2.2,
+    life: 0.09,
+    maxLife: 0.09,
+  });
+  muzzleLight.color.setHex(colorHex);
+  muzzleLight.position.copy(pos);
+  muzzleLight.intensity = 4.2;
+  muzzleLightTimer = 0.075;
+}
+
 function fireProjectile(shooter, dirX, dirZ, isHeroShot = false) {
   const stats = getHeroStats();
   const isEnemy = shooter.team === 'enemy';
+  const tier = isHeroShot ? stats.weapon.tier : 2;
   const color = isEnemy ? 0xf43f5e : isHeroShot ? stats.weapon.color : 0x22c55e;
-  const speed = isEnemy ? 22 : isHeroShot ? stats.weapon.projectileSpeed : 28;
+  const speed = isEnemy ? 24 : isHeroShot ? stats.weapon.projectileSpeed : 30;
   const damage = isEnemy ? 10 : isHeroShot ? stats.damage : 16;
-  const radius = isHeroShot && stats.weapon.tier >= 3 ? 0.34 : 0.22;
 
-  const mesh = new THREE.Mesh(
-    new THREE.SphereGeometry(radius, 12, 12),
-    new THREE.MeshBasicMaterial({ color })
-  );
-  mesh.position.set(
-    shooter.position.x + dirX * 0.95,
-    shooter.position.y + 1.28,
-    shooter.position.z + dirZ * 0.95
-  );
+  shooter.getMuzzleWorldPosition(tmpMuzzle);
+  // Keep vertical shot height readable in TPS plane
+  const spawnY = Math.max(0.85, Math.min(2.1, tmpMuzzle.y));
+  tmpMuzzle.y = spawnY;
+
+  const mesh = buildProjectileGroup(tier, color, isEnemy);
+  mesh.position.set(tmpMuzzle.x, spawnY, tmpMuzzle.z);
+  mesh.rotation.y = Math.atan2(dirX, dirZ);
   scene.add(mesh);
+
+  spawnMuzzleFlash(tmpMuzzle, color);
 
   state.projectiles.push({
     mesh,
@@ -259,11 +330,12 @@ function fireProjectile(shooter, dirX, dirZ, isHeroShot = false) {
     vz: dirZ * speed,
     damage,
     color,
-    life: 1.5,
+    life: 1.65,
   });
 
   if (isHeroShot) {
     shooter.triggerAttackRecoil();
+    state.screenShake = Math.max(state.screenShake, tier >= 3 ? 0.22 : 0.09);
     sfx.playAttack(stats.weapon.tier);
   }
 }
@@ -712,12 +784,82 @@ const input = new InputController(
     onToggleCamera: toggleCameraMode,
     onSwitchCharacter: cycleActiveHero,
     onToggleMenu: () => dom.btnToggleMenu.click(),
+    onToggleUpgrades: () => dom.btnOpenUpgrades.click(),
+    onWeaponHotkey: (tier) => {
+      if (!state.unlockedWeapons.has(tier)) return;
+      const w = WEAPON_TIERS.find((item) => item.tier === tier);
+      if (!w) return;
+      state.weaponTier = tier;
+      const hero = getHero();
+      if (hero) hero.equipWeapon(w.id);
+      sfx.playUpgrade();
+      showEventBanner(`EQUIPPED ${w.name.toUpperCase()}`);
+      renderUpgradeShop();
+      updateHud();
+    },
+    onEscape: () => {
+      if (!dom.dialogueCard.classList.contains('hidden')) {
+        dom.dialogueCard.classList.add('hidden');
+      } else if (!dom.upgradeDrawer.classList.contains('hidden')) {
+        dom.upgradeDrawer.classList.add('hidden');
+      } else if (!dom.drawer.classList.contains('hidden')) {
+        dom.drawer.classList.add('hidden');
+      } else if (state.started) {
+        dom.mainMenu.classList.toggle('hidden');
+      }
+    },
   }
 );
 
 // UI bindings
 dom.errorClose.addEventListener('click', hideError);
-dom.btnUpdateReload.addEventListener('click', () => window.location.reload());
+const RESUME_KEY = 'solaris_resume_state_v1';
+
+function saveResumeState() {
+  try {
+    const hero = getHero();
+    const payload = {
+      started: state.started,
+      selectedHeroKey: hero ? hero.spec.id : state.selectedHeroKey,
+      level: state.level,
+      xp: state.xp,
+      shards: state.shards,
+      ultraEnergy: state.ultraEnergy,
+      weaponTier: state.weaponTier,
+      unlockedWeapons: Array.from(state.unlockedWeapons),
+      upgrades: state.upgrades,
+      botsDefeated: state.botsDefeated,
+      crystalsCollected: state.crystalsCollected,
+      questStage: state.questStage,
+      x: hero ? hero.position.x : 0,
+      z: hero ? hero.position.z : 0,
+    };
+    window.sessionStorage.setItem(RESUME_KEY, JSON.stringify(payload));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function loadAndClearResumeState() {
+  try {
+    const raw = window.sessionStorage.getItem(RESUME_KEY);
+    if (!raw) return null;
+    window.sessionStorage.removeItem(RESUME_KEY);
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
+dom.btnUpdateReload.addEventListener('click', () => {
+  saveResumeState();
+  reloadWithCacheBust();
+});
+if (dom.btnCheckUpdate) {
+  dom.btnCheckUpdate.addEventListener('click', () => {
+    updater.forceCheck();
+  });
+}
 dom.btnUpdateDismiss.addEventListener('click', () => dom.updateToast.classList.add('hidden'));
 
 dom.menuPickSoldier.addEventListener('click', () => {
@@ -854,15 +996,36 @@ window.__APP_DEBUG__ = {
 };
 
 async function init() {
+  const resumed = loadAndClearResumeState();
+  if (resumed) {
+    state.started = Boolean(resumed.started);
+    state.selectedHeroKey = resumed.selectedHeroKey === 'xbot' ? 'xbot' : 'soldier';
+    state.level = Math.max(1, Number(resumed.level) || 1);
+    state.xp = Math.max(0, Number(resumed.xp) || 0);
+    state.shards = Math.max(0, Number(resumed.shards) || 0);
+    state.ultraEnergy = Math.max(0, Math.min(100, Number(resumed.ultraEnergy) || 0));
+    state.weaponTier = Number(resumed.weaponTier) || 1;
+    state.unlockedWeapons = new Set(Array.isArray(resumed.unlockedWeapons) ? resumed.unlockedWeapons : [1]);
+    state.upgrades = resumed.upgrades || { attack: 0, jump: 0, speed: 0, vitality: 0 };
+    state.botsDefeated = Number(resumed.botsDefeated) || 0;
+    state.crystalsCollected = Number(resumed.crystalsCollected) || 0;
+    state.questStage = Number(resumed.questStage) || 0;
+    if (state.started) {
+      dom.mainMenu.classList.add('hidden');
+    }
+  }
+
   try {
-    const hero = await HumanCharacter.create('soldier', {
-      name: 'Vanguard',
+    const startStats = getHeroStats();
+    const heroKey = state.selectedHeroKey || 'soldier';
+    const hero = await HumanCharacter.create(heroKey, {
+      name: CHARACTER_CATALOG[heroKey].label,
       team: 'hero',
       isPlayer: true,
-      maxHp: getHeroStats().maxHp,
-      weaponId: 'pulse_blade',
-      x: 0,
-      z: 0,
+      maxHp: startStats.maxHp,
+      weaponId: startStats.weapon.id,
+      x: resumed && Number.isFinite(resumed.x) ? resumed.x : 0,
+      z: resumed && Number.isFinite(resumed.z) ? resumed.z : 0,
     });
     scene.add(hero.root);
     state.characters.push(hero);
@@ -1104,6 +1267,10 @@ function animate(now) {
     p.mesh.position.z += p.vz * dt;
 
     let remove = p.life <= 0;
+    if (!remove && isProjectileBlockedByWorld(p.mesh.position.x, p.mesh.position.z, world.colliders)) {
+      remove = true;
+      spawnBurst(p.mesh.position.x, p.mesh.position.y, p.mesh.position.z, p.color, 6, 6);
+    }
     if (!remove) {
       for (const ch of state.characters) {
         if (!ch.alive) continue;
@@ -1117,7 +1284,8 @@ function animate(now) {
         if (d < 1.1) {
           remove = true;
           sfx.playHit();
-          spawnBurst(p.mesh.position.x, p.mesh.position.y, p.mesh.position.z, p.color, 8, 7);
+          spawnBurst(p.mesh.position.x, p.mesh.position.y, p.mesh.position.z, p.color, 12, 9);
+          spawnShockwaveRing(p.mesh.position.x, 0.16, p.mesh.position.z, p.color, 2.4, 0.22);
           const dead = ch.takeDamage(p.damage, p.mesh.position.x, p.mesh.position.z);
           if (ch.team === 'enemy') {
             if (p.fromHero) state.ultraEnergy = Math.min(100, state.ultraEnergy + 6);
@@ -1138,8 +1306,12 @@ function animate(now) {
 
     if (remove) {
       scene.remove(p.mesh);
-      p.mesh.geometry.dispose();
-      p.mesh.material.dispose();
+      p.mesh.traverse((obj) => {
+        if (obj.isMesh) {
+          if (obj.geometry) obj.geometry.dispose();
+          if (obj.material) obj.material.dispose();
+        }
+      });
       state.projectiles.splice(i, 1);
     }
   }
@@ -1172,7 +1344,12 @@ function animate(now) {
     }
   }
 
-  // Subtle screen shake on Ultra / Ground Slam
+  if (muzzleLightTimer > 0) {
+    muzzleLightTimer -= dt;
+    if (muzzleLightTimer <= 0) muzzleLight.intensity = 0;
+  }
+
+  // Subtle screen shake on Shot / Ultra / Ground Slam
   if (state.screenShake > 0) {
     state.screenShake = Math.max(0, state.screenShake - dt * 1.8);
     camera.position.x += (Math.random() - 0.5) * state.screenShake * 0.45;

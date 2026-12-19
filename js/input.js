@@ -11,8 +11,12 @@ export class InputController {
     this.sprintToggled = false;
     this.jumpQueued = false;
     this.attackQueued = false;
+    this.attackHeld = false;
     this.ultraQueued = false;
     this.interactQueued = false;
+
+    this._canvasDownPos = null;
+    this._canvasDownTime = 0;
 
     this._onKeyDown = this._handleKeyDown.bind(this);
     this._onKeyUp = this._handleKeyUp.bind(this);
@@ -22,10 +26,12 @@ export class InputController {
     this._onJoyUp = this._handleJoyUp.bind(this);
     this._onSprintClick = this._handleSprintClick.bind(this);
     this._onJumpClick = this._handleJumpClick.bind(this);
-    this._onAttackClick = this._handleAttackClick.bind(this);
+    this._onAttackDown = this._handleAttackDown.bind(this);
+    this._onAttackUp = this._handleAttackUp.bind(this);
     this._onUltraClick = this._handleUltraClick.bind(this);
     this._onTalkClick = this._handleTalkClick.bind(this);
     this._onCanvasPointerDown = this._handleCanvasPointerDown.bind(this);
+    this._onCanvasPointerUp = this._handleCanvasPointerUp.bind(this);
 
     this.bind();
   }
@@ -42,10 +48,14 @@ export class InputController {
 
     this.el.btnSprint.addEventListener('click', this._onSprintClick);
     this.el.btnJump.addEventListener('click', this._onJumpClick);
-    this.el.btnAttack.addEventListener('click', this._onAttackClick);
+    this.el.btnAttack.addEventListener('pointerdown', this._onAttackDown);
+    window.addEventListener('pointerup', this._onAttackUp);
+    window.addEventListener('pointercancel', this._onAttackUp);
     this.el.btnUltra.addEventListener('click', this._onUltraClick);
     this.el.btnTalk.addEventListener('click', this._onTalkClick);
-    this.el.canvas.addEventListener('dblclick', this._onCanvasPointerDown);
+
+    this.el.canvas.addEventListener('pointerdown', this._onCanvasPointerDown);
+    this.el.canvas.addEventListener('pointerup', this._onCanvasPointerUp);
   }
 
   dispose() {
@@ -60,10 +70,14 @@ export class InputController {
 
     this.el.btnSprint.removeEventListener('click', this._onSprintClick);
     this.el.btnJump.removeEventListener('click', this._onJumpClick);
-    this.el.btnAttack.removeEventListener('click', this._onAttackClick);
+    this.el.btnAttack.removeEventListener('pointerdown', this._onAttackDown);
+    window.removeEventListener('pointerup', this._onAttackUp);
+    window.removeEventListener('pointercancel', this._onAttackUp);
     this.el.btnUltra.removeEventListener('click', this._onUltraClick);
     this.el.btnTalk.removeEventListener('click', this._onTalkClick);
-    this.el.canvas.removeEventListener('dblclick', this._onCanvasPointerDown);
+
+    this.el.canvas.removeEventListener('pointerdown', this._onCanvasPointerDown);
+    this.el.canvas.removeEventListener('pointerup', this._onCanvasPointerUp);
   }
 
   _handleKeyDown(event) {
@@ -79,17 +93,26 @@ export class InputController {
       this.jumpQueued = true;
     } else if ((code === 'KeyJ' || code === 'KeyF') && !event.repeat) {
       this.attackQueued = true;
-    } else if (code === 'KeyU' && !event.repeat) {
+    } else if ((code === 'KeyU' || code === 'KeyQ') && !event.repeat) {
       this.ultraQueued = true;
     } else if (code === 'KeyE' && !event.repeat) {
       this.interactQueued = true;
     } else if (code === 'KeyC' && !event.repeat && this.callbacks.onToggleCamera) {
       this.callbacks.onToggleCamera();
+    } else if (code === 'KeyB' && !event.repeat && this.callbacks.onToggleUpgrades) {
+      this.callbacks.onToggleUpgrades();
     } else if (code === 'Tab' && !event.repeat && this.callbacks.onSwitchCharacter) {
       event.preventDefault();
       this.callbacks.onSwitchCharacter();
     } else if (code === 'KeyM' && !event.repeat && this.callbacks.onToggleMenu) {
       this.callbacks.onToggleMenu();
+    } else if (code === 'Escape' && !event.repeat && this.callbacks.onEscape) {
+      this.callbacks.onEscape();
+    } else if (!event.repeat && this.callbacks.onWeaponHotkey) {
+      if (code === 'Digit1') this.callbacks.onWeaponHotkey(1);
+      else if (code === 'Digit2') this.callbacks.onWeaponHotkey(2);
+      else if (code === 'Digit3') this.callbacks.onWeaponHotkey(3);
+      else if (code === 'Digit4') this.callbacks.onWeaponHotkey(4);
     }
 
     this.keys.add(code);
@@ -101,6 +124,8 @@ export class InputController {
 
   _handleBlur() {
     this.keys.clear();
+    this.attackHeld = false;
+    this._canvasDownPos = null;
     this._resetJoystick();
   }
 
@@ -159,8 +184,14 @@ export class InputController {
     this.jumpQueued = true;
   }
 
-  _handleAttackClick() {
+  _handleAttackDown(event) {
+    event.preventDefault();
     this.attackQueued = true;
+    this.attackHeld = true;
+  }
+
+  _handleAttackUp() {
+    this.attackHeld = false;
   }
 
   _handleUltraClick() {
@@ -171,8 +202,24 @@ export class InputController {
     this.interactQueued = true;
   }
 
-  _handleCanvasPointerDown() {
-    this.attackQueued = true;
+  _handleCanvasPointerDown(event) {
+    if (event.button !== 0) return;
+    this._canvasDownPos = { x: event.clientX, y: event.clientY };
+    this._canvasDownTime = performance.now();
+  }
+
+  _handleCanvasPointerUp(event) {
+    if (!this._canvasDownPos || event.button !== 0) return;
+    const dist = Math.hypot(
+      event.clientX - this._canvasDownPos.x,
+      event.clientY - this._canvasDownPos.y
+    );
+    const dt = performance.now() - this._canvasDownTime;
+    this._canvasDownPos = null;
+    // Quick left click (not a camera drag) fires immediately on PC & tap-to-shoot on touch
+    if (dist < 7 && dt < 280) {
+      this.attackQueued = true;
+    }
   }
 
   consumeJump() {
@@ -182,7 +229,8 @@ export class InputController {
   }
 
   consumeAttack() {
-    const v = this.attackQueued;
+    const held = this.attackHeld || this.keys.has('KeyF') || this.keys.has('KeyJ');
+    const v = this.attackQueued || held;
     this.attackQueued = false;
     return v;
   }

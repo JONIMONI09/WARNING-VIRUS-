@@ -47,7 +47,7 @@
   <!-- Layer 190: CI / Software Update Toast -->
   <div id="update-toast" class="update-toast hidden" role="status" aria-live="polite">
     <span id="update-toast-text">New update ready!</span>
-    <button id="btn-update-reload" type="button" class="toast-btn">Reload</button>
+    <button id="btn-update-reload" type="button" class="toast-btn">Reload &amp; Continue</button>
     <button id="btn-update-dismiss" type="button" class="icon-btn" aria-label="Dismiss update notification">✕</button>
   </div>
 
@@ -132,6 +132,9 @@
       <div class="drawer-section">
         <div class="drawer-label">Build &amp; CI Status</div>
         <p class="hint-text" id="ci-status-text">Checking latest CI run...</p>
+        <div class="btn-row ci-actions">
+          <button id="btn-check-update" type="button" class="chip-btn">Check Update</button>
+        </div>
       </div>
     </aside>
 
@@ -161,6 +164,9 @@
         <button id="btn-dialogue-close" type="button" class="chip-btn">Close</button>
       </div>
     </div>
+
+    <!-- Desktop PC Keybind Hint -->
+    <div class="pc-hints" aria-hidden="true">WASD Move · Space Jump · Click / F Shoot · Q Ultra · 1-4 Weapons · B Upgrades · Tab Ally · Esc Menu</div>
 
     <!-- Bottom Touch Controls -->
     <div class="hud-bottom">

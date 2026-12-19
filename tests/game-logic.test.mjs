@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { REPO_SLUG } from '../js/config.js';
+import { APP_VERSION, REPO_SLUG } from '../js/config.js';
+import { isProjectileBlockedByWorld } from '../js/logic.js';
 import {
   applyXpGain,
   canUnitDamage,
@@ -118,4 +119,16 @@ test('isNewerVersionManifest detects newer build timestamp', () => {
 test('REPO_SLUG uses clean renamed repository slug without legacy naming', () => {
   assert.equal(REPO_SLUG, 'JONIMONI09/solaris-arena-3d');
   assert.equal(/virus/i.test(REPO_SLUG), false);
+});
+
+test('APP_VERSION is defined as a clean semver string', () => {
+  assert.match(APP_VERSION, /^\d+\.\d+\.\d+$/);
+});
+
+test('isProjectileBlockedByWorld stops shots at arena walls and pillars', () => {
+  const cols = [{ x: 10, z: 0, r: 2.0 }];
+  assert.equal(isProjectileBlockedByWorld(0, 0, cols, 72), false);
+  assert.equal(isProjectileBlockedByWorld(10.5, 0.2, cols, 72), true);
+  assert.equal(isProjectileBlockedByWorld(71.8, 0, cols, 72), true);
+  assert.equal(isProjectileBlockedByWorld(0, -71.8, cols, 72), true);
 });
