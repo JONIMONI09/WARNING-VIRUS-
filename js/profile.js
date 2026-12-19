@@ -203,6 +203,7 @@ export function createUserRecord(input = {}) {
   const weaponTier = Number.isInteger(input.weaponTier) ? Math.max(1, Math.min(6, input.weaponTier)) : 1;
   const highScore = Number.isFinite(input.highScore) ? Math.max(0, Math.min(50_000_000, Math.round(input.highScore))) : 0;
   const level = Number.isInteger(input.level) ? Math.max(1, Math.min(999, input.level)) : 1;
+  const isPublic = input.isPublic !== false;
   return {
     userId,
     username,
@@ -211,6 +212,7 @@ export function createUserRecord(input = {}) {
     weaponTier,
     highScore,
     level,
+    isPublic,
     updatedAt: new Date().toISOString(),
   };
 }
@@ -252,11 +254,18 @@ export function loadOrCreateLocalUserProfile(storage) {
  * @param {object} record
  * @returns {string | null}
  */
-export function buildGitHubSyncUrl(repoSlug, record) {
+export function buildGitHubSyncUrl(repoSlug, record, extra = {}) {
   if (typeof repoSlug !== 'string' || !repoSlug.includes('/')) return null;
   const clean = createUserRecord(record);
+  const payload = { ...clean };
+  if (extra && extra.friendAction && typeof extra.friendAction === 'object') {
+    payload.friendAction = extra.friendAction;
+  }
+  if (extra && extra.clanAction && typeof extra.clanAction === 'object') {
+    payload.clanAction = extra.clanAction;
+  }
   const title = `[SA3D-SYNC] ${clean.userId} ${clean.username}`;
-  const body = `Automated Solaris Arena 3D profile sync packet.\n\n\`\`\`json\n${JSON.stringify(clean, null, 2)}\n\`\`\``;
+  const body = `Automated Solaris Arena 3D profile sync packet.\n\n\`\`\`json\n${JSON.stringify(payload, null, 2)}\n\`\`\``;
   const params = new URLSearchParams({
     title,
     labels: 'data-sync',

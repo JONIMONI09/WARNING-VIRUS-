@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://api.github.com blob:; font-src 'self'; object-src 'none'; base-uri 'self';">
   <title>Solaris Arena — 3D Superhero Open-World Sandbox</title>
-  <link rel="stylesheet" href="css/styles.css?v=7.7.0">
+  <link rel="stylesheet" href="css/styles.css?v=7.8.0">
 </head>
 <body>
   <!-- Layer 1: 3D WebGL Canvas -->
@@ -124,6 +124,9 @@
           <input id="input-online-clan" type="text" maxlength="12" placeholder="Clan ID (optional)" class="chip-btn" aria-label="Clan ID">
         </div>
         <div class="btn-row wrap">
+          <label class="chip-btn" for="toggle-online-public">
+            <input id="toggle-online-public" type="checkbox" checked> Public Profile
+          </label>
           <button id="btn-online-save" type="button" class="chip-btn good">Save Profile</button>
           <a id="link-online-sync" class="chip-btn accent" target="_blank" rel="noopener noreferrer" href="#">Sync Score / Profile</a>
           <button id="btn-online-refresh" type="button" class="chip-btn">Refresh Data</button>
@@ -139,6 +142,26 @@
           <button id="btn-p2p-leave" type="button" class="chip-btn danger">Leave</button>
         </div>
         <p class="hint-text" id="p2p-status">Offline (local single-player).</p>
+      </div>
+
+      <div class="drawer-section">
+        <div class="drawer-label">Friends &amp; Requests</div>
+        <div class="btn-row wrap">
+          <input id="input-friend-id" type="text" maxlength="13" placeholder="SA3D-XXXXXXXX" class="chip-btn" aria-label="Friend user ID">
+          <a id="link-friend-add" class="chip-btn good" target="_blank" rel="noopener noreferrer" href="#">Add Friend</a>
+        </div>
+        <div id="online-friends-list" class="upgrade-list"></div>
+      </div>
+
+      <div class="drawer-section">
+        <div class="drawer-label">My Clan &amp; Board</div>
+        <p class="hint-text" id="online-my-clan-info">No clan joined yet.</p>
+        <div class="btn-row wrap">
+          <input id="input-clan-board-msg" type="text" maxlength="160" placeholder="Message clan board or live chat..." class="chip-btn" aria-label="Clan message">
+          <a id="link-clan-post" class="chip-btn accent" target="_blank" rel="noopener noreferrer" href="#">Post to Clan Board (Sync)</a>
+          <button id="btn-p2p-chat-send" type="button" class="chip-btn good">Send Live Chat</button>
+        </div>
+        <div id="online-clan-messages" class="upgrade-list"></div>
       </div>
 
       <div class="drawer-section">
@@ -297,6 +320,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/main.js?v=7.7.0"></script>
+  <script type="module" src="js/main.js?v=7.8.0"></script>
 </body>
 </html>

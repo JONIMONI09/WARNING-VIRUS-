@@ -4,7 +4,7 @@
  * strict cache-busting (`?t=` + `cache: 'no-store'`) and safe error recovery.
  */
 
-import { logger } from './logger.js?v=7.7.0';
+import { logger } from './logger.js?v=7.8.0';
 
 export const EMPTY_USERS_DB = Object.freeze({ schemaVersion: 1, updatedAt: '', users: {} });
 export const EMPTY_CLANS_DB = Object.freeze({ schemaVersion: 1, updatedAt: '', clans: {} });
@@ -79,6 +79,7 @@ export function getClanWarRoster(usersDb, clansDb, clanId, limit = 5) {
   if (!clan || !Array.isArray(clan.members)) return [];
 
   return clan.members
+    .map((m) => (typeof m === 'string' ? m : m?.userId))
     .map((uid) => usersDb.users[uid])
     .filter((u) => u && typeof u.userId === 'string')
     .sort((a, b) => (Number(b.highScore) || 0) - (Number(a.highScore) || 0))
@@ -91,4 +92,40 @@ export function getClanWarRoster(usersDb, clansDb, clanId, limit = 5) {
       highScore: Math.max(0, Number(u.highScore) || 0),
       level: Math.max(1, Math.min(999, Number(u.level) || 1)),
     }));
+}
+
+/**
+ * Returns enriched friend profiles and incoming friend requests for a given userId.
+ */
+export function getFriendSummaries(usersDb, userId) {
+  if (!usersDb || !usersDb.users || !userId) return { friends: [], incomingRequests: [], outgoingRequests: [] };
+  const me = usersDb.users[userId];
+  if (!me) return { friends: [], incomingRequests: [], outgoingRequests: [] };
+  const mapUser = (uid) => {
+    const u = usersDb.users[uid];
+    if (!u) return { userId: uid, username: uid, highScore: 0, level: 1, weaponTier: 1, clanId: '' };
+    return {
+      userId: u.userId,
+      username: u.username || uid,
+      highScore: Number(u.highScore) || 0,
+      level: Number(u.level) || 1,
+      weaponTier: Number(u.weaponTier) || 1,
+      clanId: u.clanId || '',
+    };
+  };
+  return {
+    friends: (Array.isArray(me.friends) ? me.friends : []).map(mapUser),
+    incomingRequests: (Array.isArray(me.incomingRequests) ? me.incomingRequests : []).map(mapUser),
+    outgoingRequests: (Array.isArray(me.outgoingRequests) ? me.outgoingRequests : []).map(mapUser),
+  };
+}
+
+/**
+ * Returns up to the last 20 persistent clan board messages.
+ */
+export function getClanMessages(clansDb, clanId) {
+  if (!clansDb || !clansDb.clans || !clanId) return [];
+  const clan = clansDb.clans[String(clanId).trim().toUpperCase()];
+  if (!clan || !Array.isArray(clan.messages)) return [];
+  return clan.messages.slice(-20);
 }

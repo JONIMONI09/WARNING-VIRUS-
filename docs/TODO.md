@@ -1,5 +1,14 @@
 # Solaris Arena 3D — Project TODO & Audit
 
+## Completed (v7.8.0 — Full Social & Clan System)
+
+- [x] Add `isPublic: true | false` toggle in `js/profile.js`, `#online-drawer`, and Manager Bot (private users excluded from public `data/leaderboard.json`)
+- [x] Add `friendAction` (`request`, `accept`, `decline`, `remove`, max 50 friends) with symmetric updates in `scripts/manager-bot.mjs` and Friends UI + **Invite to P2P**
+- [x] Add full `clanAction` (`create`, `join`, `leave`, `update`, `kick`, `postMessage`) with open/code join modes, SHA-256 + `crypto.timingSafeEqual` `inviteCodeHash` verification, `clanTier` (`Bronze`→`Mythic`), and 20-message persistent clan board
+- [x] Add hybrid Clan Chat: rate-limited live P2P `chat` packets in `js/p2p-protocol.js` / `js/multiplayer.js` + persistent `clan.messages` board
+- [x] Show `[CLAN]` tag in 3D HUD player label (TDZ-safe) and AI Clan War bots
+- [x] Expand test suite to **60/60** and stamp all internal ES module imports with `?v=7.8.0`
+
 ## Completed (v7.7.0 — Online System Phase 3, Phase 4 & Issue Onboarding)
 
 - [x] Add English Issue Tracker Onboarding (`.github/ISSUE_TEMPLATE/{config,bug_report,feature_request,data_storage_notice}.yml`) with `blank_issues_enabled: false`

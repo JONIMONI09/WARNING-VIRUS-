@@ -1,29 +1,40 @@
 /**
- * Solaris Arena 3D — Intelligent GitHub Actions Manager Bot.
+ * Solaris Arena 3D — Intelligent GitHub Actions Manager Bot (Social & Clan Edition).
  * Strictly validates player sync payloads, enforces anti-cheat sanity bounds,
- * maintains deduplicated data/users.json, data/clans.json, and data/leaderboard.json,
- * and handles GitHub Issue labeling, commenting, and auto-closing via env-only inputs.
+ * manages public/private profiles, friend graphs, open/code-protected clans
+ * (with SHA-256 + timingSafeEqual invite code verification), clan message boards,
+ * and sorted solo/clan leaderboards.
  *
  * Zero external dependencies; Node 18+ ESM compatible.
  */
 
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 export const SCHEMA_VERSION = 1;
-export const MAX_PAYLOAD_BYTES = 4096;
+export const MAX_PAYLOAD_BYTES = 8192;
 export const MAX_HIGH_SCORE = 50_000_000;
 export const MAX_SINGLE_SCORE_JUMP = 5_000_000;
 export const MAX_TOP_PLAYERS = 100;
 export const MAX_TOP_CLANS = 50;
 export const MAX_WEAPON_TIER = 6;
 export const MAX_LEVEL = 999;
+export const MAX_FRIENDS = 50;
+export const MAX_CLAN_MEMBERS = 20;
+export const MAX_CLAN_MESSAGES = 20;
+export const MAX_CLAN_MESSAGE_LENGTH = 160;
+export const MAX_CLAN_NAME_LENGTH = 24;
+export const MAX_CLAN_MOTTO_LENGTH = 60;
 
 const ALLOWED_HERO_SKINS = new Map([
   ['soldier', 'Soldier'],
   ['xbot', 'Xbot'],
 ]);
+
+const ALLOWED_FRIEND_ACTIONS = new Set(['request', 'accept', 'decline', 'remove']);
+const ALLOWED_CLAN_ACTIONS = new Set(['create', 'join', 'leave', 'update', 'kick', 'postMessage']);
 
 const BLOCKED_TERMS = [
   'admin',
@@ -49,6 +60,18 @@ function isSafeAsciiUsernameChar(code) {
   return false;
 }
 
+function sanitizePrintableText(raw, maxLen) {
+  if (typeof raw !== 'string') return '';
+  let out = '';
+  const limit = Math.min(raw.length, maxLen);
+  for (let i = 0; i < limit; i++) {
+    const code = raw.charCodeAt(i);
+    if (code < 32 || code === 127) continue;
+    out += raw[i];
+  }
+  return out.trim();
+}
+
 export function isValidUserId(raw) {
   if (typeof raw !== 'string') return false;
   if (raw.length !== 13 || !raw.startsWith('SA3D-')) return false;
@@ -58,10 +81,10 @@ export function isValidUserId(raw) {
   return true;
 }
 
-export function isValidClanId(raw) {
+export function isValidClanId(raw, maxLen = 12) {
   if (raw === null || raw === undefined || raw === '') return true;
   if (typeof raw !== 'string') return false;
-  if (raw.length < 2 || raw.length > 12) return false;
+  if (raw.length < 2 || raw.length > maxLen) return false;
   for (let i = 0; i < raw.length; i++) {
     if (!CLAN_CHARS.has(raw[i])) return false;
   }
@@ -69,7 +92,7 @@ export function isValidClanId(raw) {
 }
 
 function containsBlockedTerm(text) {
-  const lower = text.toLowerCase();
+  const lower = String(text || '').toLowerCase();
   for (const term of BLOCKED_TERMS) {
     if (lower.includes(term)) return true;
   }
@@ -77,11 +100,81 @@ function containsBlockedTerm(text) {
 }
 
 /**
- * Extracts a JSON payload from a structured issue body (fenced ```json block or raw JSON).
- * Bounded in byte size to prevent memory/DoS abuse.
- * @param {string} body
- * @returns {{ ok: true, payload: object } | { ok: false, reason: string }}
+ * Computes lowercase SHA-256 hex digest of a normalized invite code.
+ * Never store plaintext clan invite codes in data/clans.json.
  */
+export function hashInviteCode(rawCode) {
+  const normalized = String(rawCode || '').trim();
+  return crypto.createHash('sha256').update(normalized, 'utf8').digest('hex');
+}
+
+/**
+ * Constant-time verification of a candidate invite code against a stored SHA-256 hex hash.
+ */
+export function verifyInviteCodeHash(rawCode, storedHashHex) {
+  if (typeof rawCode !== 'string' || typeof storedHashHex !== 'string' || storedHashHex.length !== 64) {
+    return false;
+  }
+  const actualBuf = Buffer.from(hashInviteCode(rawCode), 'hex');
+  let expectedBuf;
+  try {
+    expectedBuf = Buffer.from(storedHashHex, 'hex');
+  } catch {
+    return false;
+  }
+  if (actualBuf.length !== expectedBuf.length) return false;
+  return crypto.timingSafeEqual(actualBuf, expectedBuf);
+}
+
+export function computeClanTier(totalScore) {
+  const s = Number(totalScore) || 0;
+  if (s >= 250_000) return 'Mythic';
+  if (s >= 100_000) return 'Solar';
+  if (s >= 40_000) return 'Gold';
+  if (s >= 15_000) return 'Silver';
+  return 'Bronze';
+}
+
+export function getClanMemberIds(clan) {
+  if (!clan || !Array.isArray(clan.members)) return [];
+  return clan.members
+    .map((m) => (typeof m === 'string' ? m : m?.userId))
+    .filter((id) => typeof id === 'string' && id.length > 0);
+}
+
+function normalizeUserSocialFields(user) {
+  return {
+    ...user,
+    isPublic: user.isPublic !== false,
+    friends: Array.isArray(user.friends) ? user.friends.slice(0, MAX_FRIENDS) : [],
+    incomingRequests: Array.isArray(user.incomingRequests) ? user.incomingRequests.slice(0, MAX_FRIENDS) : [],
+    outgoingRequests: Array.isArray(user.outgoingRequests) ? user.outgoingRequests.slice(0, MAX_FRIENDS) : [],
+  };
+}
+
+function normalizeClanObject(clan) {
+  const members = Array.isArray(clan.members)
+    ? clan.members.map((m) =>
+        typeof m === 'string'
+          ? { userId: m, role: m === clan.leaderId ? 'leader' : 'member' }
+          : { userId: m.userId, role: m.role === 'leader' ? 'leader' : 'member' }
+      )
+    : [];
+  return {
+    clanId: clan.clanId,
+    name: clan.name || clan.clanId,
+    motto: clan.motto || '',
+    joinMode: clan.joinMode === 'code' ? 'code' : 'open',
+    inviteCodeHash: clan.joinMode === 'code' ? (clan.inviteCodeHash || '') : '',
+    leaderId: clan.leaderId,
+    members,
+    totalScore: Number(clan.totalScore) || 0,
+    clanTier: clan.clanTier || computeClanTier(clan.totalScore),
+    messages: Array.isArray(clan.messages) ? clan.messages.slice(-MAX_CLAN_MESSAGES) : [],
+    updatedAt: clan.updatedAt || '',
+  };
+}
+
 export function extractJsonPayload(body) {
   if (typeof body !== 'string' || body.trim().length === 0) {
     return { ok: false, reason: 'Submission body is empty.' };
@@ -118,12 +211,6 @@ export function extractJsonPayload(body) {
   return { ok: true, payload: parsed };
 }
 
-/**
- * Validates and normalizes an incoming sync submission against strict schema & anti-cheat bounds.
- * Uses only allowlisted fields (mass-assignment safe).
- * @param {unknown} raw
- * @returns {{ ok: true, record: object } | { ok: false, reason: string }}
- */
 export function validateSyncSubmission(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     return { ok: false, reason: 'Payload must be a plain object.' };
@@ -156,7 +243,7 @@ export function validateSyncSubmission(raw) {
       return { ok: false, reason: 'clanId must be a string.' };
     }
     clanId = raw.clanId.trim().toUpperCase();
-    if (!isValidClanId(clanId)) {
+    if (!isValidClanId(clanId, 12)) {
       return { ok: false, reason: 'Invalid clanId format (2-12 chars: A-Z, 0-9, hyphen).' };
     }
     if (containsBlockedTerm(clanId)) {
@@ -191,6 +278,48 @@ export function validateSyncSubmission(raw) {
     level = raw.level;
   }
 
+  const isPublic = raw.isPublic !== false;
+
+  // Optional friendAction allowlist
+  let friendAction = null;
+  if (raw.friendAction && typeof raw.friendAction === 'object' && !Array.isArray(raw.friendAction)) {
+    const type = String(raw.friendAction.type || '').trim();
+    const targetUserId = String(raw.friendAction.targetUserId || '').trim().toUpperCase();
+    if (!ALLOWED_FRIEND_ACTIONS.has(type)) {
+      return { ok: false, reason: 'Invalid friendAction type.' };
+    }
+    if (!isValidUserId(targetUserId)) {
+      return { ok: false, reason: 'Invalid friendAction targetUserId.' };
+    }
+    friendAction = { type, targetUserId };
+  }
+
+  // Optional clanAction allowlist
+  let clanAction = null;
+  if (raw.clanAction && typeof raw.clanAction === 'object' && !Array.isArray(raw.clanAction)) {
+    const type = String(raw.clanAction.type || '').trim();
+    if (!ALLOWED_CLAN_ACTIONS.has(type)) {
+      return { ok: false, reason: 'Invalid clanAction type.' };
+    }
+    const targetClanId = String(raw.clanAction.clanId || clanId || '').trim().toUpperCase();
+    if (!isValidClanId(targetClanId, 8) || targetClanId === '') {
+      return { ok: false, reason: 'Invalid clanAction clanId (2-8 chars: A-Z, 0-9, hyphen).' };
+    }
+    if (containsBlockedTerm(targetClanId)) {
+      return { ok: false, reason: 'clanAction clanId contains a blocked or reserved term.' };
+    }
+    clanAction = {
+      type,
+      clanId: targetClanId,
+      name: sanitizePrintableText(raw.clanAction.name, MAX_CLAN_NAME_LENGTH),
+      motto: sanitizePrintableText(raw.clanAction.motto, MAX_CLAN_MOTTO_LENGTH),
+      joinMode: raw.clanAction.joinMode === 'code' ? 'code' : 'open',
+      inviteCode: typeof raw.clanAction.inviteCode === 'string' ? raw.clanAction.inviteCode.trim().slice(0, 32) : '',
+      targetUserId: typeof raw.clanAction.targetUserId === 'string' ? raw.clanAction.targetUserId.trim().toUpperCase() : '',
+      text: sanitizePrintableText(raw.clanAction.text, MAX_CLAN_MESSAGE_LENGTH),
+    };
+  }
+
   return {
     ok: true,
     record: {
@@ -201,17 +330,18 @@ export function validateSyncSubmission(raw) {
       weaponTier,
       highScore: scoreRaw,
       level,
+      isPublic,
       updatedAt: new Date().toISOString(),
     },
+    friendAction,
+    clanAction,
   };
 }
 
-/**
- * Rebuilds the sorted top-100 solo & top-50 clan leaderboard from users + clans stores.
- */
 export function rebuildLeaderboard(usersDb, clansDb, nowIso = new Date().toISOString()) {
   const usersList = Object.values(usersDb.users || {});
   const topPlayers = usersList
+    .filter((u) => u.isPublic !== false)
     .map((u) => ({
       userId: u.userId,
       username: u.username,
@@ -227,13 +357,20 @@ export function rebuildLeaderboard(usersDb, clansDb, nowIso = new Date().toISOSt
     .map((entry, idx) => ({ rank: idx + 1, ...entry }));
 
   const topClans = Object.values(clansDb.clans || {})
-    .map((c) => ({
-      clanId: c.clanId,
-      leaderId: c.leaderId,
-      memberCount: c.members.length,
-      totalScore: c.totalScore,
-      updatedAt: c.updatedAt,
-    }))
+    .map((c) => {
+      const memberIds = getClanMemberIds(c);
+      return {
+        clanId: c.clanId,
+        name: c.name || c.clanId,
+        motto: c.motto || '',
+        joinMode: c.joinMode === 'code' ? 'code' : 'open',
+        leaderId: c.leaderId,
+        memberCount: memberIds.length,
+        totalScore: c.totalScore,
+        clanTier: c.clanTier || computeClanTier(c.totalScore),
+        updatedAt: c.updatedAt,
+      };
+    })
     .sort((a, b) => (b.totalScore - a.totalScore) || a.clanId.localeCompare(b.clanId))
     .slice(0, MAX_TOP_CLANS)
     .map((entry, idx) => ({ rank: idx + 1, ...entry }));
@@ -246,16 +383,183 @@ export function rebuildLeaderboard(usersDb, clansDb, nowIso = new Date().toISOSt
   };
 }
 
-/**
- * Applies a validated submission to in-memory database objects.
- * Prevents duplicate userId entries, enforces single-submission score-jump sanity check,
- * maintains clan membership/leadership cleanly, and rebuilds leaderboard.
- */
-export function applySubmissionToDatabase(usersDb, clansDb, record, nowIso = new Date().toISOString()) {
-  const users = { ...(usersDb.users || {}) };
+function applyFriendAction(users, actorId, action) {
+  const actor = users[actorId];
+  const target = users[action.targetUserId];
+  if (!actor || !target) return { ok: false, reason: 'Target user does not exist.' };
+  if (actorId === action.targetUserId) return { ok: false, reason: 'Cannot send a friend action to yourself.' };
+
+  if (action.type === 'request') {
+    if (actor.friends.includes(target.userId)) return { ok: false, reason: 'Already friends.' };
+    if (actor.friends.length >= MAX_FRIENDS || target.friends.length >= MAX_FRIENDS) {
+      return { ok: false, reason: 'Friend limit reached (max 50).' };
+    }
+    if (!actor.outgoingRequests.includes(target.userId)) actor.outgoingRequests.push(target.userId);
+    if (!target.incomingRequests.includes(actor.userId)) target.incomingRequests.push(actor.userId);
+    return { ok: true };
+  }
+
+  if (action.type === 'accept') {
+    if (!actor.incomingRequests.includes(target.userId)) {
+      return { ok: false, reason: 'No pending incoming request from that user.' };
+    }
+    actor.incomingRequests = actor.incomingRequests.filter((id) => id !== target.userId);
+    target.outgoingRequests = target.outgoingRequests.filter((id) => id !== actor.userId);
+    if (!actor.friends.includes(target.userId) && actor.friends.length < MAX_FRIENDS) {
+      actor.friends.push(target.userId);
+    }
+    if (!target.friends.includes(actor.userId) && target.friends.length < MAX_FRIENDS) {
+      target.friends.push(actor.userId);
+    }
+    return { ok: true };
+  }
+
+  if (action.type === 'decline') {
+    actor.incomingRequests = actor.incomingRequests.filter((id) => id !== target.userId);
+    target.outgoingRequests = target.outgoingRequests.filter((id) => id !== actor.userId);
+    return { ok: true };
+  }
+
+  if (action.type === 'remove') {
+    actor.friends = actor.friends.filter((id) => id !== target.userId);
+    target.friends = target.friends.filter((id) => id !== actor.userId);
+    return { ok: true };
+  }
+
+  return { ok: false, reason: 'Unsupported friend action.' };
+}
+
+function removeMemberFromClan(clans, users, clanId, userId) {
+  const clan = clans[clanId];
+  if (!clan) return;
+  clan.members = clan.members.filter((m) => m.userId !== userId);
+  if (users[userId] && users[userId].clanId === clanId) {
+    users[userId].clanId = '';
+  }
+  if (clan.members.length === 0) {
+    delete clans[clanId];
+  } else if (clan.leaderId === userId) {
+    clan.leaderId = clan.members[0].userId;
+    clan.members[0].role = 'leader';
+  }
+}
+
+function applyClanAction(users, clans, actorId, action, nowIso) {
+  const actor = users[actorId];
+  const cid = action.clanId;
+
+  if (action.type === 'create') {
+    if (clans[cid]) return { ok: false, reason: `Clan ${cid} already exists.` };
+    if (containsBlockedTerm(action.name) || containsBlockedTerm(action.motto)) {
+      return { ok: false, reason: 'Clan name or motto contains a blocked term.' };
+    }
+    if (action.joinMode === 'code' && action.inviteCode.length < 4) {
+      return { ok: false, reason: 'Invite code must be at least 4 characters when joinMode is code.' };
+    }
+    if (actor.clanId && actor.clanId !== cid) {
+      removeMemberFromClan(clans, users, actor.clanId, actorId);
+    }
+    clans[cid] = {
+      clanId: cid,
+      name: action.name || cid,
+      motto: action.motto || '',
+      joinMode: action.joinMode,
+      inviteCodeHash: action.joinMode === 'code' ? hashInviteCode(action.inviteCode) : '',
+      leaderId: actorId,
+      members: [{ userId: actorId, role: 'leader' }],
+      totalScore: actor.highScore,
+      clanTier: computeClanTier(actor.highScore),
+      messages: [],
+      updatedAt: nowIso,
+    };
+    actor.clanId = cid;
+    return { ok: true };
+  }
+
+  const clan = clans[cid];
+  if (!clan) return { ok: false, reason: `Clan ${cid} does not exist.` };
+
+  if (action.type === 'join') {
+    if (clan.members.some((m) => m.userId === actorId)) return { ok: true };
+    if (clan.members.length >= MAX_CLAN_MEMBERS) {
+      return { ok: false, reason: `Clan ${cid} is full (max ${MAX_CLAN_MEMBERS} members).` };
+    }
+    if (clan.joinMode === 'code' && !verifyInviteCodeHash(action.inviteCode, clan.inviteCodeHash)) {
+      return { ok: false, reason: 'Invalid clan invite code.' };
+    }
+    if (actor.clanId && actor.clanId !== cid) {
+      removeMemberFromClan(clans, users, actor.clanId, actorId);
+    }
+    clan.members.push({ userId: actorId, role: 'member' });
+    actor.clanId = cid;
+    return { ok: true };
+  }
+
+  if (action.type === 'leave') {
+    removeMemberFromClan(clans, users, cid, actorId);
+    return { ok: true };
+  }
+
+  if (action.type === 'update') {
+    if (clan.leaderId !== actorId) return { ok: false, reason: 'Only the clan leader can update clan settings.' };
+    if (containsBlockedTerm(action.name) || containsBlockedTerm(action.motto)) {
+      return { ok: false, reason: 'Clan name or motto contains a blocked term.' };
+    }
+    if (action.name) clan.name = action.name;
+    if (action.motto !== undefined) clan.motto = action.motto;
+    if (action.joinMode === 'code' && action.inviteCode.length >= 4) {
+      clan.joinMode = 'code';
+      clan.inviteCodeHash = hashInviteCode(action.inviteCode);
+    } else if (action.joinMode === 'open') {
+      clan.joinMode = 'open';
+      clan.inviteCodeHash = '';
+    }
+    return { ok: true };
+  }
+
+  if (action.type === 'kick') {
+    if (clan.leaderId !== actorId) return { ok: false, reason: 'Only the clan leader can kick members.' };
+    if (!isValidUserId(action.targetUserId) || action.targetUserId === actorId) {
+      return { ok: false, reason: 'Invalid kick targetUserId.' };
+    }
+    removeMemberFromClan(clans, users, cid, action.targetUserId);
+    return { ok: true };
+  }
+
+  if (action.type === 'postMessage') {
+    if (!clan.members.some((m) => m.userId === actorId)) {
+      return { ok: false, reason: 'Only clan members can post to the clan board.' };
+    }
+    if (!action.text) return { ok: false, reason: 'Clan message cannot be empty.' };
+    if (containsBlockedTerm(action.text)) return { ok: false, reason: 'Clan message contains a blocked term.' };
+    const msg = {
+      id: `msg-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`,
+      userId: actorId,
+      username: actor.username,
+      text: action.text.slice(0, MAX_CLAN_MESSAGE_LENGTH),
+      createdAt: nowIso,
+    };
+    clan.messages = [...clan.messages, msg].slice(-MAX_CLAN_MESSAGES);
+    return { ok: true };
+  }
+
+  return { ok: false, reason: 'Unsupported clan action.' };
+}
+
+export function applySubmissionToDatabase(
+  usersDb,
+  clansDb,
+  record,
+  nowIso = new Date().toISOString(),
+  { friendAction = null, clanAction = null } = {}
+) {
+  const users = {};
+  for (const [uid, u] of Object.entries(usersDb.users || {})) {
+    users[uid] = normalizeUserSocialFields(u);
+  }
   const clans = {};
   for (const [cid, c] of Object.entries(clansDb.clans || {})) {
-    clans[cid] = { ...c, members: [...(c.members || [])] };
+    clans[cid] = normalizeClanObject(c);
   }
 
   const existing = users[record.userId] || null;
@@ -267,53 +571,71 @@ export function applySubmissionToDatabase(usersDb, clansDb, record, nowIso = new
   }
 
   const previousClan = existing ? (existing.clanId || '') : '';
-  const mergedRecord = {
+  const mergedRecord = normalizeUserSocialFields({
+    ...(existing || {}),
     userId: record.userId,
     username: record.username,
-    clanId: record.clanId,
+    clanId: clanAction ? (existing ? existing.clanId : '') : record.clanId,
     heroSkin: record.heroSkin,
     weaponTier: Math.max(existing ? existing.weaponTier : 1, record.weaponTier),
     level: Math.max(existing ? (existing.level || 1) : 1, record.level || 1),
     highScore: Math.max(existing ? existing.highScore : 0, record.highScore),
+    isPublic: record.isPublic !== false,
     updatedAt: nowIso,
-  };
+  });
   users[record.userId] = mergedRecord;
 
-  // Remove user from previous clan if they left or switched
-  if (previousClan && previousClan !== record.clanId && clans[previousClan]) {
-    clans[previousClan].members = clans[previousClan].members.filter((id) => id !== record.userId);
-    if (clans[previousClan].members.length === 0) {
-      delete clans[previousClan];
-    } else if (clans[previousClan].leaderId === record.userId) {
-      clans[previousClan].leaderId = clans[previousClan].members[0];
+  if (clanAction) {
+    const clanRes = applyClanAction(users, clans, record.userId, clanAction, nowIso);
+    if (!clanRes.ok) return clanRes;
+  } else {
+    // Legacy direct clan assignment (open clans only; code-protected clans require clanAction.join)
+    if (previousClan && previousClan !== record.clanId && clans[previousClan]) {
+      removeMemberFromClan(clans, users, previousClan, record.userId);
+    }
+    if (record.clanId) {
+      if (!clans[record.clanId]) {
+        clans[record.clanId] = normalizeClanObject({
+          clanId: record.clanId,
+          name: record.clanId,
+          joinMode: 'open',
+          leaderId: record.userId,
+          members: [{ userId: record.userId, role: 'leader' }],
+          totalScore: mergedRecord.highScore,
+          messages: [],
+          updatedAt: nowIso,
+        });
+      } else if (clans[record.clanId].joinMode === 'code' && !clans[record.clanId].members.some((m) => m.userId === record.userId)) {
+        return { ok: false, reason: `Clan ${record.clanId} requires an invite code via clanAction.` };
+      } else if (!clans[record.clanId].members.some((m) => m.userId === record.userId)) {
+        if (clans[record.clanId].members.length >= MAX_CLAN_MEMBERS) {
+          return { ok: false, reason: `Clan ${record.clanId} is full.` };
+        }
+        clans[record.clanId].members.push({ userId: record.userId, role: 'member' });
+      }
+      users[record.userId].clanId = record.clanId;
     }
   }
 
-  // Add user to target clan (creating clan if it does not yet exist)
-  if (record.clanId) {
-    if (!clans[record.clanId]) {
-      clans[record.clanId] = {
-        clanId: record.clanId,
-        leaderId: record.userId,
-        members: [],
-        totalScore: 0,
-        updatedAt: nowIso,
-      };
-    }
-    if (!clans[record.clanId].members.includes(record.userId)) {
-      clans[record.clanId].members.push(record.userId);
-    }
+  if (friendAction) {
+    const friendRes = applyFriendAction(users, record.userId, friendAction);
+    if (!friendRes.ok) return friendRes;
   }
 
-  // Recompute totalScore for every active clan from canonical users map
+  // Recompute totalScore & clanTier for every active clan
   for (const cid of Object.keys(clans)) {
     const clan = clans[cid];
-    clan.members = clan.members.filter((id) => Boolean(users[id]));
+    clan.members = clan.members.filter((m) => Boolean(users[m.userId]));
     if (clan.members.length === 0) {
       delete clans[cid];
       continue;
     }
-    clan.totalScore = clan.members.reduce((sum, id) => sum + (users[id]?.highScore || 0), 0);
+    if (!clan.members.some((m) => m.userId === clan.leaderId)) {
+      clan.leaderId = clan.members[0].userId;
+      clan.members[0].role = 'leader';
+    }
+    clan.totalScore = clan.members.reduce((sum, m) => sum + (users[m.userId]?.highScore || 0), 0);
+    clan.clanTier = computeClanTier(clan.totalScore);
     clan.updatedAt = nowIso;
   }
 
@@ -324,7 +646,7 @@ export function applySubmissionToDatabase(usersDb, clansDb, record, nowIso = new
   return {
     ok: true,
     isUpdate: Boolean(existing),
-    record: mergedRecord,
+    record: users[record.userId],
     usersDb: nextUsersDb,
     clansDb: nextClansDb,
     leaderboard: nextLeaderboard,
@@ -350,7 +672,10 @@ export function processSubmissionFiles(dataDir, issueBody) {
   const usersDb = readJsonOrDefault(usersPath, { schemaVersion: SCHEMA_VERSION, updatedAt: '', users: {} });
   const clansDb = readJsonOrDefault(clansPath, { schemaVersion: SCHEMA_VERSION, updatedAt: '', clans: {} });
 
-  const applied = applySubmissionToDatabase(usersDb, clansDb, validated.record);
+  const applied = applySubmissionToDatabase(usersDb, clansDb, validated.record, new Date().toISOString(), {
+    friendAction: validated.friendAction,
+    clanAction: validated.clanAction,
+  });
   if (!applied.ok) return applied;
 
   fs.mkdirSync(dataDir, { recursive: true });
@@ -379,23 +704,12 @@ async function githubRequest(endpoint, method, body, token) {
   return res.json();
 }
 
-
-/**
- * Classifies an incoming GitHub issue into 'sync', 'bug', 'feature', or 'needs_onboarding'.
- * Ensures users select a valid issue type and never misuse the data storage tracker.
- */
 export function classifyIssue({ title = '', labels = [] } = {}) {
   const safeTitle = String(title || '').trim();
   const labelSet = new Set((Array.isArray(labels) ? labels : []).map((l) => String(l || '').toLowerCase()));
-  if (safeTitle.startsWith('[SA3D-SYNC]') || labelSet.has('data-sync')) {
-    return 'sync';
-  }
-  if (safeTitle.startsWith('[BUG]') || labelSet.has('bug')) {
-    return 'bug';
-  }
-  if (safeTitle.startsWith('[FEATURE]') || labelSet.has('enhancement')) {
-    return 'feature';
-  }
+  if (safeTitle.startsWith('[SA3D-SYNC]') || labelSet.has('data-sync')) return 'sync';
+  if (safeTitle.startsWith('[BUG]') || labelSet.has('bug')) return 'bug';
+  if (safeTitle.startsWith('[FEATURE]') || labelSet.has('enhancement')) return 'feature';
   return 'needs_onboarding';
 }
 
@@ -443,7 +757,6 @@ async function runCli() {
 
   if (issueType === 'needs_onboarding' && issueNumber > 0) {
     const onboardMsg = buildOnboardingComment();
-    console.log('[ManagerBot] Untyped issue — posting onboarding guide, closing & locking.');
     if (process.env.GITHUB_OUTPUT) {
       fs.appendFileSync(process.env.GITHUB_OUTPUT, 'accepted=false\n', 'utf8');
     }
@@ -463,7 +776,7 @@ async function runCli() {
   const result = processSubmissionFiles(dataDir, issueBody);
   const label = result.ok ? 'data-accepted' : 'data-rejected';
   const comment = result.ok
-    ? `**Solaris Arena Manager Bot — Sync Accepted**\n\n- User ID: \`${result.record.userId}\`\n- Username: \`${result.record.username}\`\n- Clan: \`${result.record.clanId || 'None'}\`\n- High Score: **${result.record.highScore}**\n- Action: ${result.isUpdate ? 'Updated existing profile' : 'Registered new profile'}\n\nData files and leaderboard have been updated automatically.`
+    ? `**Solaris Arena Manager Bot — Sync Accepted**\n\n- User ID: \`${result.record.userId}\`\n- Username: \`${result.record.username}\`\n- Visibility: \`${result.record.isPublic ? 'Public' : 'Private'}\`\n- Clan: \`${result.record.clanId || 'None'}\`\n- High Score: **${result.record.highScore}**\n- Action: ${result.isUpdate ? 'Updated existing profile' : 'Registered new profile'}\n\nData files and leaderboard have been updated automatically.`
     : `**Solaris Arena Manager Bot — Sync Rejected**\n\nReason: ${result.reason}\n\nNo database changes were made.`;
 
   console.log(result.ok ? 'BOT_ACCEPTED=true' : 'BOT_ACCEPTED=false');

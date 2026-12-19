@@ -241,3 +241,135 @@ test('Phase 4: multiplayer.js parses ?clan/?room, enforces lean sync & drops inv
   session.leaveRoom();
   assert.equal(session.getActiveRoom(), null);
 });
+
+import { hashInviteCode, verifyInviteCodeHash, computeClanTier } from '../scripts/manager-bot.mjs';
+import { getFriendSummaries, getClanMessages } from '../js/onlineData.js';
+
+test('v7.8.0: isPublic privacy hides private players from leaderboard.json', () => {
+  const usersDb = { schemaVersion: 1, updatedAt: '', users: {} };
+  const clansDb = { schemaVersion: 1, updatedAt: '', clans: {} };
+
+  const pub = validateSyncSubmission({
+    userId: 'SA3D-AAAA1111', username: 'PublicHero', heroSkin: 'Soldier', weaponTier: 3, highScore: 5000, isPublic: true,
+  });
+  const priv = validateSyncSubmission({
+    userId: 'SA3D-BBBB2222', username: 'StealthHero', heroSkin: 'Xbot', weaponTier: 5, highScore: 99999, isPublic: false,
+  });
+
+  const r1 = applySubmissionToDatabase(usersDb, clansDb, pub.record);
+  const r2 = applySubmissionToDatabase(r1.usersDb, r1.clansDb, priv.record);
+  assert.equal(r2.usersDb.users['SA3D-BBBB2222'].isPublic, false);
+  assert.equal(r2.leaderboard.topPlayers.length, 1);
+  assert.equal(r2.leaderboard.topPlayers[0].userId, 'SA3D-AAAA1111');
+});
+
+test('v7.8.0: friendAction request, accept, decline & remove work symmetrically', () => {
+  let usersDb = { schemaVersion: 1, updatedAt: '', users: {} };
+  let clansDb = { schemaVersion: 1, updatedAt: '', clans: {} };
+
+  const a = validateSyncSubmission({ userId: 'SA3D-10101010', username: 'Alice', heroSkin: 'Soldier', weaponTier: 2, highScore: 2000 }).record;
+  const b = validateSyncSubmission({ userId: 'SA3D-20202020', username: 'Bob', heroSkin: 'Xbot', weaponTier: 4, highScore: 8000 }).record;
+  let res = applySubmissionToDatabase(usersDb, clansDb, a);
+  res = applySubmissionToDatabase(res.usersDb, res.clansDb, b);
+
+  // Request A -> B
+  const reqV = validateSyncSubmission({ userId: 'SA3D-10101010', username: 'Alice', heroSkin: 'Soldier', weaponTier: 2, highScore: 2000, friendAction: { type: 'request', targetUserId: 'SA3D-20202020' } });
+  res = applySubmissionToDatabase(res.usersDb, res.clansDb, reqV.record, undefined, { friendAction: reqV.friendAction });
+  assert.equal(res.ok, true);
+  assert.deepEqual(res.usersDb.users['SA3D-20202020'].incomingRequests, ['SA3D-10101010']);
+
+  // Accept B accepts A
+  const accV = validateSyncSubmission({ userId: 'SA3D-20202020', username: 'Bob', heroSkin: 'Xbot', weaponTier: 4, highScore: 8000, friendAction: { type: 'accept', targetUserId: 'SA3D-10101010' } });
+  res = applySubmissionToDatabase(res.usersDb, res.clansDb, accV.record, undefined, { friendAction: accV.friendAction });
+  assert.equal(res.ok, true);
+  assert.deepEqual(res.usersDb.users['SA3D-10101010'].friends, ['SA3D-20202020']);
+  assert.deepEqual(res.usersDb.users['SA3D-20202020'].friends, ['SA3D-10101010']);
+
+  const summary = getFriendSummaries(res.usersDb, 'SA3D-10101010');
+  assert.equal(summary.friends[0].highScore, 8000);
+
+  // Remove A removes B
+  const remV = validateSyncSubmission({ userId: 'SA3D-10101010', username: 'Alice', heroSkin: 'Soldier', weaponTier: 2, highScore: 2000, friendAction: { type: 'remove', targetUserId: 'SA3D-20202020' } });
+  res = applySubmissionToDatabase(res.usersDb, res.clansDb, remV.record, undefined, { friendAction: remV.friendAction });
+  assert.deepEqual(res.usersDb.users['SA3D-10101010'].friends, []);
+  assert.deepEqual(res.usersDb.users['SA3D-20202020'].friends, []);
+});
+
+test('v7.8.0: clanAction create (code hash), wrong-code rejection, postMessage 20-cap, kick & leave handoff', () => {
+  assert.equal(verifyInviteCodeHash('SECRET9', hashInviteCode('SECRET9')), true);
+  assert.equal(verifyInviteCodeHash('WRONG', hashInviteCode('SECRET9')), false);
+  assert.equal(computeClanTier(300_000), 'Mythic');
+
+  let res = applySubmissionToDatabase(
+    { schemaVersion: 1, updatedAt: '', users: {} },
+    { schemaVersion: 1, updatedAt: '', clans: {} },
+    validateSyncSubmission({ userId: 'SA3D-30303030', username: 'Leader', heroSkin: 'Soldier', weaponTier: 4, highScore: 50000 }).record,
+    '2026-12-19T18:00:00.000Z',
+    { clanAction: { type: 'create', clanId: 'TITANS', name: 'Solar Titans', motto: 'Hold the plaza', joinMode: 'code', inviteCode: 'PASS1234', targetUserId: '', text: '' } }
+  );
+  assert.equal(res.ok, true);
+  assert.equal(res.clansDb.clans.TITANS.joinMode, 'code');
+  assert.equal(res.clansDb.clans.TITANS.inviteCodeHash.length, 64);
+  assert.equal(JSON.stringify(res.clansDb.clans.TITANS).includes('PASS1234'), false);
+  assert.equal(res.clansDb.clans.TITANS.clanTier, 'Gold');
+
+  // Wrong code rejected
+  const badJoin = applySubmissionToDatabase(
+    res.usersDb, res.clansDb,
+    validateSyncSubmission({ userId: 'SA3D-40404040', username: 'Joiner', heroSkin: 'Xbot', weaponTier: 2, highScore: 5000 }).record,
+    '2026-12-19T18:01:00.000Z',
+    { clanAction: { type: 'join', clanId: 'TITANS', name: '', motto: '', joinMode: 'open', inviteCode: 'WRONG!', targetUserId: '', text: '' } }
+  );
+  assert.equal(badJoin.ok, false);
+
+  // Correct code accepted
+  res = applySubmissionToDatabase(
+    res.usersDb, res.clansDb,
+    validateSyncSubmission({ userId: 'SA3D-40404040', username: 'Joiner', heroSkin: 'Xbot', weaponTier: 2, highScore: 5000 }).record,
+    '2026-12-19T18:02:00.000Z',
+    { clanAction: { type: 'join', clanId: 'TITANS', name: '', motto: '', joinMode: 'open', inviteCode: 'PASS1234', targetUserId: '', text: '' } }
+  );
+  assert.equal(res.ok, true);
+  assert.equal(res.clansDb.clans.TITANS.members.length, 2);
+
+  // Post 22 messages -> capped at last 20
+  for (let i = 1; i <= 22; i++) {
+    res = applySubmissionToDatabase(
+      res.usersDb, res.clansDb,
+      validateSyncSubmission({ userId: 'SA3D-30303030', username: 'Leader', heroSkin: 'Soldier', weaponTier: 4, highScore: 50000 }).record,
+      '2026-12-19T18:03:00.000Z',
+      { clanAction: { type: 'postMessage', clanId: 'TITANS', name: '', motto: '', joinMode: 'open', inviteCode: '', targetUserId: '', text: `Clan msg ${i}` } }
+    );
+  }
+  const board = getClanMessages(res.clansDb, 'TITANS');
+  assert.equal(board.length, 20);
+  assert.equal(board[0].text, 'Clan msg 3');
+  assert.equal(board[19].text, 'Clan msg 22');
+
+  // Leader leaves -> hands off leadership to Joiner
+  res = applySubmissionToDatabase(
+    res.usersDb, res.clansDb,
+    validateSyncSubmission({ userId: 'SA3D-30303030', username: 'Leader', heroSkin: 'Soldier', weaponTier: 4, highScore: 50000 }).record,
+    '2026-12-19T18:04:00.000Z',
+    { clanAction: { type: 'leave', clanId: 'TITANS', name: '', motto: '', joinMode: 'open', inviteCode: '', targetUserId: '', text: '' } }
+  );
+  assert.equal(res.clansDb.clans.TITANS.leaderId, 'SA3D-40404040');
+});
+
+test('v7.8.0: P2P live chat validates, sanitizes & routes through multiplayer session', () => {
+  const received = [];
+  const session = createMultiplayerSession({
+    localProfile: { userId: 'SA3D-AAAA9999', username: 'Chatter', heroSkin: 'Soldier', level: 3 },
+    onChatMessage: (m) => received.push(m),
+  });
+  session.joinRoom('CLAN-TITANS');
+  assert.equal(session.sendChatMessage('  Hello squad!  '), true);
+  session._injectMessageForTest('SA3D-BBBB8888', {
+    v: 1, t: 'chat', userId: 'SA3D-BBBB8888', username: '<script>Mate</script>', text: 'Ready for boss!\u0000',
+  });
+  assert.equal(received.length, 2);
+  assert.equal(received[0].text, 'Hello squad!');
+  assert.equal(received[1].username, 'scriptMatescript');
+  assert.equal(received[1].text, 'Ready for boss!');
+  session.leaveRoom();
+});

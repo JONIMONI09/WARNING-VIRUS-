@@ -15,7 +15,7 @@ import {
   STORY_CHAPTERS,
   VEHICLE_SHOP,
   WEAPON_TIERS,
-} from './config.js?v=7.7.0';
+} from './config.js?v=7.8.0';
 import {
   applyXpGain,
   assignDistinctMissileTargets,
@@ -44,14 +44,14 @@ import {
   isSimulationActive,
   shouldTriggerGroundSlam,
   xpForLevel,
-} from './logic.js?v=7.7.0';
-import { buildWorld } from './world.js?v=7.7.0';
-import { HumanCharacter } from './character.js?v=7.7.0';
-import { ArenaVehicle } from './vehicles.js?v=7.7.0';
-import { installGlobalErrorLogging, logger } from './logger.js?v=7.7.0';
-import { MechanicalPet } from './pets.js?v=7.7.0';
-import { InputController } from './input.js?v=7.7.0';
-import { sfx } from './audio.js?v=7.7.0';
+} from './logic.js?v=7.8.0';
+import { buildWorld } from './world.js?v=7.8.0';
+import { HumanCharacter } from './character.js?v=7.8.0';
+import { ArenaVehicle } from './vehicles.js?v=7.8.0';
+import { installGlobalErrorLogging, logger } from './logger.js?v=7.8.0';
+import { MechanicalPet } from './pets.js?v=7.8.0';
+import { InputController } from './input.js?v=7.8.0';
+import { sfx } from './audio.js?v=7.8.0';
 import {
   USER_PROFILE_STORAGE_KEY,
   buildGitHubSyncUrl,
@@ -59,10 +59,11 @@ import {
   loadOrCreateLocalUserProfile,
   sanitizeNickname,
   validateClanId,
-} from './profile.js?v=7.7.0';
-import { fetchOnlineData, getClanWarRoster } from './onlineData.js?v=7.7.0';
-import { createMultiplayerSession, parseRoomFromSearch } from './multiplayer.js?v=7.7.0';
-import { UpdateWatcher, reloadWithCacheBust } from './updater.js?v=7.7.0';
+  validateUserId,
+} from './profile.js?v=7.8.0';
+import { fetchOnlineData, getClanMessages, getClanWarRoster, getFriendSummaries } from './onlineData.js?v=7.8.0';
+import { createMultiplayerSession, parseRoomFromSearch } from './multiplayer.js?v=7.8.0';
+import { UpdateWatcher, reloadWithCacheBust } from './updater.js?v=7.8.0';
 import {
   MAX_IMPORT_BYTES,
   buildSaveEnvelope,
@@ -71,7 +72,7 @@ import {
   loadGameFromBrowser,
   sanitizeAndMigrateSave,
   saveGameToBrowser,
-} from './storage.js?v=7.7.0';
+} from './storage.js?v=7.8.0';
 
 installGlobalErrorLogging();
 const isDesktopClient = typeof window !== 'undefined'
@@ -146,6 +147,15 @@ const dom = {
   btnP2pLeave: document.getElementById('btn-p2p-leave'),
   p2pStatus: document.getElementById('p2p-status'),
   onlineSoloList: document.getElementById('online-solo-list'),
+  toggleOnlinePublic: document.getElementById('toggle-online-public'),
+  inputFriendId: document.getElementById('input-friend-id'),
+  linkFriendAdd: document.getElementById('link-friend-add'),
+  onlineFriendsList: document.getElementById('online-friends-list'),
+  onlineMyClanInfo: document.getElementById('online-my-clan-info'),
+  inputClanBoardMsg: document.getElementById('input-clan-board-msg'),
+  linkClanPost: document.getElementById('link-clan-post'),
+  btnP2pChatSend: document.getElementById('btn-p2p-chat-send'),
+  onlineClanMessages: document.getElementById('online-clan-messages'),
   onlineClanList: document.getElementById('online-clan-list'),
   btnOpenUpgrades: document.getElementById('btn-open-upgrades'),
   btnCloseUpgrades: document.getElementById('btn-close-upgrades'),
@@ -1929,8 +1939,11 @@ function updateHud() {
 
   dom.hudLevel.textContent = String(state.level);
   dom.hudShards.textContent = `${state.shards} Shards`;
+  const activeClanTag = (typeof onlineProfile !== 'undefined' && onlineProfile.clanId)
+    ? `[${onlineProfile.clanId}] `
+    : '';
   dom.activeCharLabel.textContent = hero
-    ? `${hero.name} · ${stats.weapon.name}`
+    ? `${activeClanTag}${hero.name} · ${stats.weapon.name}`
     : 'No Hero';
 
   const hpPct = hero ? Math.max(0, Math.min(100, (hero.hp / hero.maxHp) * 100)) : 0;
@@ -3712,6 +3725,7 @@ function syncProfileRecordFromGame() {
     weaponTier: state.weaponTier || 1,
     highScore: Math.max(onlineProfile.highScore || 0, Math.round(state.shards || 0)),
     level: state.level || 1,
+    isPublic: dom.toggleOnlinePublic ? Boolean(dom.toggleOnlinePublic.checked) : onlineProfile.isPublic !== false,
   });
   Object.assign(onlineProfile, updated);
   try {
@@ -3722,12 +3736,14 @@ function syncProfileRecordFromGame() {
   if (dom.onlineUserId) dom.onlineUserId.textContent = `ID: ${onlineProfile.userId}`;
   if (dom.inputOnlineUsername) dom.inputOnlineUsername.value = onlineProfile.username;
   if (dom.inputOnlineClan) dom.inputOnlineClan.value = onlineProfile.clanId;
+  if (dom.toggleOnlinePublic) dom.toggleOnlinePublic.checked = onlineProfile.isPublic !== false;
   if (dom.linkOnlineSync) {
     const url = buildGitHubSyncUrl('JONIMONI09/solaris-arena-3d', onlineProfile);
     if (url) dom.linkOnlineSync.href = url;
   }
 }
 
+const liveClanChatMessages = [];
 const p2pSession = createMultiplayerSession({
   localProfile: onlineProfile,
   onPeerUpdate: (peer) => {
@@ -3743,6 +3759,17 @@ const p2pSession = createMultiplayerSession({
   },
   onRemoteAction: (peer, pkt) => {
     logger.debug('Multiplayer', `Remote ${pkt.t} from ${peer.username}: ${pkt.action || pkt.emote || ''}`);
+  },
+  onChatMessage: (msg) => {
+    liveClanChatMessages.push({
+      id: `live-${msg.ts}`,
+      userId: msg.userId,
+      username: `[LIVE] ${msg.username}`,
+      text: msg.text,
+      createdAt: new Date(msg.ts).toISOString(),
+    });
+    if (liveClanChatMessages.length > 20) liveClanChatMessages.shift();
+    if (cachedOnlineData) renderMyClanAndFriends(cachedOnlineData);
   },
 });
 
@@ -3845,7 +3872,153 @@ async function refreshOnlineLeaderboard() {
   if (dom.onlineStatus) dom.onlineStatus.textContent = 'Fetching fresh online data...';
   const data = await fetchOnlineData('./data');
   cachedOnlineData = data;
+
+function renderMyClanAndFriends(data) {
+  if (dom.onlineFriendsList) {
+    dom.onlineFriendsList.textContent = '';
+    const { friends, incomingRequests } = getFriendSummaries(data.usersDb, onlineProfile.userId);
+    for (const req of incomingRequests) {
+      const row = document.createElement('div');
+      row.className = 'upgrade-item';
+      const info = document.createElement('div');
+      info.className = 'upgrade-info';
+      const name = document.createElement('div');
+      name.className = 'upgrade-name';
+      name.textContent = `Request: ${sanitizeNickname(req.username, req.userId)}`;
+      const desc = document.createElement('div');
+      desc.className = 'upgrade-desc';
+      desc.textContent = `${req.userId} · Score ${req.highScore}`;
+      info.append(name, desc);
+      const acceptBtn = document.createElement('a');
+      acceptBtn.className = 'upgrade-buy-btn';
+      acceptBtn.target = '_blank';
+      acceptBtn.rel = 'noopener noreferrer';
+      acceptBtn.textContent = 'Accept';
+      acceptBtn.href = buildGitHubSyncUrl('JONIMONI09/solaris-arena-3d', onlineProfile, {
+        friendAction: { type: 'accept', targetUserId: req.userId },
+      }) || '#';
+      const decBtn = document.createElement('a');
+      decBtn.className = 'upgrade-buy-btn';
+      decBtn.target = '_blank';
+      decBtn.rel = 'noopener noreferrer';
+      decBtn.textContent = 'Decline';
+      decBtn.href = buildGitHubSyncUrl('JONIMONI09/solaris-arena-3d', onlineProfile, {
+        friendAction: { type: 'decline', targetUserId: req.userId },
+      }) || '#';
+      row.append(info, acceptBtn, decBtn);
+      dom.onlineFriendsList.appendChild(row);
+    }
+    if (friends.length === 0 && incomingRequests.length === 0) {
+      const empty = document.createElement('p');
+      empty.className = 'hint-text';
+      empty.textContent = 'No synced friends yet. Enter a SA3D-XXXXXXXX ID above!';
+      dom.onlineFriendsList.appendChild(empty);
+    } else {
+      for (const f of friends) {
+        const row = document.createElement('div');
+        row.className = 'upgrade-item';
+        const info = document.createElement('div');
+        info.className = 'upgrade-info';
+        const name = document.createElement('div');
+        name.className = 'upgrade-name';
+        name.textContent = `${sanitizeNickname(f.username, f.userId)}${f.clanId ? ` [${f.clanId}]` : ''}`;
+        const desc = document.createElement('div');
+        desc.className = 'upgrade-desc';
+        desc.textContent = `Score ${f.highScore} · Lv.${f.level} · Weapon T${f.weaponTier}`;
+        info.append(name, desc);
+        const invBtn = document.createElement('button');
+        invBtn.type = 'button';
+        invBtn.className = 'upgrade-buy-btn';
+        invBtn.textContent = 'Invite to P2P';
+        invBtn.addEventListener('click', () => {
+          const room = p2pSession.getActiveRoom() || `FRIEND-${onlineProfile.userId.slice(-6)}`;
+          p2pSession.joinRoom(room);
+          if (dom.p2pStatus) dom.p2pStatus.textContent = `Room ${room} ready (?room=${room.slice(0, 6)})`;
+        });
+        row.append(info, invBtn);
+        dom.onlineFriendsList.appendChild(row);
+      }
+    }
+  }
+
+  if (dom.onlineMyClanInfo) {
+    const cid = onlineProfile.clanId;
+    const clan = cid && data.clansDb?.clans ? data.clansDb.clans[cid] : null;
+    dom.onlineMyClanInfo.textContent = clan
+      ? `[${clan.clanId}] ${clan.name || clan.clanId} · Tier ${clan.clanTier || 'Bronze'} · ${clan.joinMode === 'code' ? 'Code-Protected' : 'Open'} · ${clan.motto || ''}`
+      : (cid ? `Clan [${cid}] pending first sync.` : 'No clan joined yet.');
+  }
+
+  if (dom.onlineClanMessages) {
+    dom.onlineClanMessages.textContent = '';
+    const boardMsgs = onlineProfile.clanId ? getClanMessages(data.clansDb, onlineProfile.clanId) : [];
+    const combined = [...boardMsgs, ...liveClanChatMessages].slice(-20);
+    if (combined.length === 0) {
+      const empty = document.createElement('p');
+      empty.className = 'hint-text';
+      empty.textContent = 'No clan messages yet.';
+      dom.onlineClanMessages.appendChild(empty);
+    } else {
+      for (const m of combined) {
+        const row = document.createElement('div');
+        row.className = 'upgrade-item';
+        const info = document.createElement('div');
+        info.className = 'upgrade-info';
+        const name = document.createElement('div');
+        name.className = 'upgrade-name';
+        name.textContent = sanitizeNickname(m.username, 'Member');
+        const desc = document.createElement('div');
+        desc.className = 'upgrade-desc';
+        desc.textContent = m.text;
+        info.append(name, desc);
+        row.appendChild(info);
+        dom.onlineClanMessages.appendChild(row);
+      }
+    }
+  }
+}
+
+if (dom.linkFriendAdd) {
+  dom.linkFriendAdd.addEventListener('click', (e) => {
+    const targetId = validateUserId(dom.inputFriendId?.value || '');
+    if (!targetId) {
+      e.preventDefault();
+      if (dom.onlineStatus) dom.onlineStatus.textContent = 'Enter a valid SA3D-XXXXXXXX ID.';
+      return;
+    }
+    dom.linkFriendAdd.href = buildGitHubSyncUrl('JONIMONI09/solaris-arena-3d', onlineProfile, {
+      friendAction: { type: 'request', targetUserId: targetId },
+    }) || '#';
+  });
+}
+if (dom.linkClanPost) {
+  dom.linkClanPost.addEventListener('click', (e) => {
+    const text = (dom.inputClanBoardMsg?.value || '').trim();
+    if (!onlineProfile.clanId || !text) {
+      e.preventDefault();
+      if (dom.onlineStatus) dom.onlineStatus.textContent = 'Join a clan and enter a message first.';
+      return;
+    }
+    dom.linkClanPost.href = buildGitHubSyncUrl('JONIMONI09/solaris-arena-3d', onlineProfile, {
+      clanAction: { type: 'postMessage', clanId: onlineProfile.clanId, text },
+    }) || '#';
+  });
+}
+if (dom.btnP2pChatSend) {
+  dom.btnP2pChatSend.addEventListener('click', () => {
+    const text = (dom.inputClanBoardMsg?.value || '').trim();
+    if (!text) return;
+    if (!p2pSession.getActiveRoom() && onlineProfile.clanId) {
+      p2pSession.joinRoom(`CLAN-${onlineProfile.clanId}`);
+    }
+    if (p2pSession.sendChatMessage(text) && dom.inputClanBoardMsg) {
+      dom.inputClanBoardMsg.value = '';
+    }
+  });
+}
+
   renderOnlineLists(data);
+  renderMyClanAndFriends(data);
   if (dom.onlineStatus) {
     dom.onlineStatus.textContent = data.ok
       ? `Live data updated (${new Date(data.fetchedAt).toLocaleTimeString()})`

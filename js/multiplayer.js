@@ -9,15 +9,15 @@
  * - Lean real-time sync payload: userId, username, x, y, z, ry, weaponTier, and attack/ultra triggers.
  */
 
-import { logger } from './logger.js?v=7.7.0';
-import { sanitizeNickname, validateClanId, validateRoomCode, generateRoomCode } from './profile.js?v=7.7.0';
+import { logger } from './logger.js?v=7.8.0';
+import { sanitizeNickname, validateClanId, validateRoomCode, generateRoomCode } from './profile.js?v=7.8.0';
 import {
   P2P_PROTOCOL_VERSION,
   validatePacket,
   encodeStateSnapshot,
   createRateLimiter,
   interpolateRemoteState,
-} from './p2p-protocol.js?v=7.7.0';
+} from './p2p-protocol.js?v=7.8.0';
 
 /**
  * Parses URL search parameters for automatic Clan or Room joining (`?clan=NOVA` or `?room=ABCDEF`).
@@ -46,6 +46,7 @@ export function createMultiplayerSession({
   onPeerUpdate = () => {},
   onPeerLeave = () => {},
   onRemoteAction = () => {},
+  onChatMessage = () => {},
   transportFactory = null,
 } = {}) {
   const selfId = localProfile?.userId || `LOCAL-${generateRoomCode()}`;
@@ -97,6 +98,17 @@ export function createMultiplayerSession({
       existing.alive = pkt.alive;
       peers.set(senderId, existing);
       onPeerUpdate(existing);
+      return;
+    }
+
+    if (pkt.t === 'chat') {
+      peers.set(senderId, existing);
+      onChatMessage({
+        userId: pkt.userId || senderId,
+        username: pkt.username || existing.username,
+        text: pkt.text,
+        ts: pkt.ts,
+      });
       return;
     }
 
@@ -206,6 +218,28 @@ export function createMultiplayerSession({
     });
   }
 
+  function sendChatMessage(rawText) {
+    if (!activeRoomId) return false;
+    const pkt = {
+      v: P2P_PROTOCOL_VERSION,
+      t: 'chat',
+      ts: Date.now(),
+      userId: selfId,
+      username: selfName,
+      text: String(rawText || '').slice(0, 160),
+    };
+    const checked = validatePacket(pkt);
+    if (!checked.ok) return false;
+    onChatMessage({
+      userId: selfId,
+      username: selfName,
+      text: checked.packet.text,
+      ts: checked.packet.ts,
+      self: true,
+    });
+    return broadcast(checked.packet);
+  }
+
   function getInterpolatedPeers(alpha = 0.5) {
     return Array.from(peers.values()).map((p) => ({
       ...p,
@@ -222,6 +256,7 @@ export function createMultiplayerSession({
     leaveRoom,
     sendLeanState,
     sendActionTrigger,
+    sendChatMessage,
     _injectMessageForTest: handleIncoming,
   };
 }
