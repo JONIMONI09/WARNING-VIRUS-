@@ -9,7 +9,7 @@ export const TURN_SPEED = 11.5;
 export const CHARACTER_CATALOG = {
   soldier: {
     id: 'soldier',
-    label: 'Soldat',
+    label: 'Soldier',
     url: 'assets/models/Soldier.glb',
     height: 1.82,
     forwardOffset: Math.PI,
@@ -19,9 +19,9 @@ export const CHARACTER_CATALOG = {
       run: 'Run',
     },
     emotes: [
-      { key: 'Idle', label: 'Stehen' },
-      { key: 'Walk', label: 'Gehen' },
-      { key: 'Run', label: 'Rennen' },
+      { key: 'Idle', label: 'Idle' },
+      { key: 'Walk', label: 'Walk' },
+      { key: 'Run', label: 'Run' },
       { key: 'TPose', label: 'T-Pose' },
     ],
   },
@@ -37,13 +37,13 @@ export const CHARACTER_CATALOG = {
       run: 'run',
     },
     emotes: [
-      { key: 'idle', label: 'Stehen' },
-      { key: 'walk', label: 'Gehen' },
-      { key: 'run', label: 'Rennen' },
-      { key: 'agree', label: 'Nicken' },
-      { key: 'headShake', label: 'Kopfschütteln' },
-      { key: 'sneak_pose', label: 'Schleichen' },
-      { key: 'sad_pose', label: 'Traurig' },
+      { key: 'idle', label: 'Idle' },
+      { key: 'walk', label: 'Walk' },
+      { key: 'run', label: 'Run' },
+      { key: 'agree', label: 'Agree' },
+      { key: 'headShake', label: 'Head Shake' },
+      { key: 'sneak_pose', label: 'Sneak' },
+      { key: 'sad_pose', label: 'Sad' },
     ],
   },
 };

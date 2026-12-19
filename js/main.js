@@ -121,7 +121,7 @@ function updateCharacterButtons() {
 function updateHudLabels() {
   const ch = getActiveCharacter();
   if (!ch) {
-    dom.activeCharLabel.textContent = 'Kein Charakter';
+    dom.activeCharLabel.textContent = 'No character';
     dom.statsReadout.textContent = '0.0 m/s';
     return;
   }
@@ -133,8 +133,8 @@ function updateHudLabels() {
 function toggleCameraMode() {
   state.followCamera = !state.followCamera;
   dom.btnCameraMode.textContent = state.followCamera
-    ? 'Kamera: Verfolgen'
-    : 'Kamera: Frei';
+    ? 'Camera: Follow'
+    : 'Camera: Free';
   dom.btnCameraMode.classList.toggle('active', state.followCamera);
 }
 
@@ -160,8 +160,8 @@ async function replaceActiveModel(specKey) {
   const z = current ? current.position.z : 0;
   const yaw = current ? current.yaw : 0;
 
-  dom.loadingTitle.textContent = `Wechsle zu ${CHARACTER_CATALOG[specKey].label}...`;
-  dom.loadingDetail.textContent = 'Lade rigbares 3D-Modell';
+  dom.loadingTitle.textContent = `Switching to ${CHARACTER_CATALOG[specKey].label}...`;
+  dom.loadingDetail.textContent = 'Loading rigged 3D model';
   dom.loadingOverlay.classList.remove('hidden');
 
   try {
@@ -189,7 +189,7 @@ async function replaceActiveModel(specKey) {
     updateHudLabels();
     hideError();
   } catch (err) {
-    showError(`Modell konnte nicht geladen werden: ${err.message}`);
+    showError(`Failed to load model: ${err.message}`);
   } finally {
     dom.loadingOverlay.classList.add('hidden');
   }
@@ -197,7 +197,7 @@ async function replaceActiveModel(specKey) {
 
 async function spawnNpc() {
   if (state.characters.length >= 8) {
-    showError('Maximal 8 gleichzeitige 3D-Menschen für flüssige Performance.');
+    showError('Maximum of 8 simultaneous 3D humans reached for smooth performance.');
     return;
   }
 
@@ -222,7 +222,7 @@ async function spawnNpc() {
     updateHudLabels();
     hideError();
   } catch (err) {
-    showError(`NPC konnte nicht geladen werden: ${err.message}`);
+    showError(`Failed to load NPC: ${err.message}`);
   } finally {
     dom.btnSpawnNpc.disabled = false;
   }
@@ -265,7 +265,7 @@ dom.btnLighting.addEventListener('click', () => {
   state.lightingMode = state.lightingMode === 'day' ? 'night' : 'day';
   world.setLightingMode(state.lightingMode);
   dom.btnLighting.textContent =
-    state.lightingMode === 'day' ? 'Licht: Tag' : 'Licht: Nacht';
+    state.lightingMode === 'day' ? 'Light: Day' : 'Light: Night';
 });
 
 dom.btnSpawnNpc.addEventListener('click', spawnNpc);
@@ -310,7 +310,7 @@ window.__APP_DEBUG__ = {
 async function init() {
   try {
     const hero = await HumanCharacter.create('soldier', {
-      name: 'Soldat',
+      name: 'Soldier',
       x: 0,
       z: 0,
       isNpc: false,
@@ -336,9 +336,9 @@ async function init() {
     updateHudLabels();
     dom.loadingOverlay.classList.add('hidden');
   } catch (err) {
-    dom.loadingTitle.textContent = 'Ladefehler';
+    dom.loadingTitle.textContent = 'Load Error';
     dom.loadingDetail.textContent = err.message;
-    showError(`3D-Start fehlgeschlagen: ${err.message}`);
+    showError(`3D startup failed: ${err.message}`);
   }
 }
 

@@ -1,15 +1,15 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self';">
-  <title>3D Menschen Sandbox — Steuerbare Charaktere</title>
+  <title>3D Humans Sandbox — Controllable Characters</title>
   <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
   <!-- Layer 1: 3D WebGL Canvas -->
-  <div id="canvas-wrap" aria-label="3D-Szene">
+  <div id="canvas-wrap" aria-label="3D scene">
     <canvas id="scene-canvas"></canvas>
   </div>
 
@@ -17,15 +17,15 @@
   <div id="loading-overlay" role="status" aria-live="polite">
     <div class="loading-card">
       <div class="spinner" aria-hidden="true"></div>
-      <div id="loading-title">Lade echte 3D-Menschen...</div>
-      <div id="loading-detail">Initialisiere WebGL-Szene und GLB-Modelle</div>
+      <div id="loading-title">Loading real 3D humans...</div>
+      <div id="loading-detail">Initializing WebGL scene and GLB models</div>
     </div>
   </div>
 
   <!-- Error Banner (hidden unless load error occurs) -->
   <div id="error-banner" class="hidden" role="alert">
     <span id="error-text"></span>
-    <button id="btn-error-close" type="button" class="icon-btn" aria-label="Fehlermeldung schließen">✕</button>
+    <button id="btn-error-close" type="button" class="icon-btn" aria-label="Close error message">✕</button>
   </div>
 
   <!-- Layer 100: Non-blocking HUD Overlay -->
@@ -35,23 +35,23 @@
       <div class="brand-pill">
         <span class="status-dot" id="status-dot"></span>
         <div>
-          <div class="brand-title">3D Menschen Sandbox</div>
-          <div class="brand-sub" id="active-char-label">Soldat · Idle</div>
+          <div class="brand-title">3D Humans Sandbox</div>
+          <div class="brand-sub" id="active-char-label">Soldier · Idle</div>
         </div>
       </div>
 
       <div class="hud-top-actions">
         <div class="stat-pill" id="stats-readout" aria-live="off">0.0 m/s</div>
-        <button id="btn-toggle-menu" type="button" class="hud-btn" aria-expanded="false" aria-controls="control-drawer">Steuerung</button>
+        <button id="btn-toggle-menu" type="button" class="hud-btn" aria-expanded="false" aria-controls="control-drawer">Controls</button>
       </div>
     </header>
 
     <!-- Collapsible Control Drawer -->
-    <aside id="control-drawer" class="drawer hidden" aria-label="Charakter- und Szenenoptionen">
+    <aside id="control-drawer" class="drawer hidden" aria-label="Character and scene options">
       <div class="drawer-section">
-        <div class="drawer-label">Charakter wählen</div>
+        <div class="drawer-label">Select Character</div>
         <div class="btn-row">
-          <button id="btn-char-soldier" type="button" class="chip-btn active" data-char="soldier">Soldat</button>
+          <button id="btn-char-soldier" type="button" class="chip-btn active" data-char="soldier">Soldier</button>
           <button id="btn-char-xbot" type="button" class="chip-btn" data-char="xbot">X-Bot</button>
         </div>
       </div>
@@ -62,25 +62,25 @@
       </div>
 
       <div class="drawer-section">
-        <div class="drawer-label">Szene & Kamera</div>
+        <div class="drawer-label">Scene &amp; Camera</div>
         <div class="btn-row wrap">
-          <button id="btn-camera-mode" type="button" class="chip-btn active">Kamera: Verfolgen</button>
-          <button id="btn-lighting" type="button" class="chip-btn">Licht: Tag</button>
-          <button id="btn-spawn-npc" type="button" class="chip-btn">+ NPC spawnen</button>
-          <button id="btn-switch-npc" type="button" class="chip-btn">Nächster Mensch</button>
+          <button id="btn-camera-mode" type="button" class="chip-btn active">Camera: Follow</button>
+          <button id="btn-lighting" type="button" class="chip-btn">Light: Day</button>
+          <button id="btn-spawn-npc" type="button" class="chip-btn">+ Spawn NPC</button>
+          <button id="btn-switch-npc" type="button" class="chip-btn">Next Human</button>
           <button id="btn-reset" type="button" class="chip-btn danger">Reset</button>
         </div>
       </div>
 
       <div class="drawer-section hint-block">
-        <div class="drawer-label">Tastatur & Maus</div>
-        <p class="hint-text">WASD / Pfeiltasten: Laufen · Shift: Sprinten · Leertaste: Springen · C: Kamera · Tab: Charakter wechseln · Mausziehen: Kamera drehen</p>
+        <div class="drawer-label">Keyboard &amp; Mouse</div>
+        <p class="hint-text">WASD / Arrow keys: Move · Shift: Sprint · Space: Jump · C: Camera · Tab: Switch human · Drag: Orbit camera</p>
       </div>
     </aside>
 
     <!-- Bottom Controls: Virtual Joystick (left) & Action Buttons (right) -->
     <div class="hud-bottom">
-      <div id="joystick-zone" aria-label="Steuerkreuz">
+      <div id="joystick-zone" aria-label="Virtual joystick">
         <div id="joystick-base">
           <div id="joystick-stick"></div>
         </div>
@@ -88,7 +88,7 @@
 
       <div class="action-cluster">
         <button id="btn-action-sprint" type="button" class="action-btn" aria-pressed="false">Sprint</button>
-        <button id="btn-action-jump" type="button" class="action-btn primary">Springen</button>
+        <button id="btn-action-jump" type="button" class="action-btn primary">Jump</button>
       </div>
     </div>
   </div>

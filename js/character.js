@@ -80,7 +80,7 @@ export class HumanCharacter {
   static async create(specKey, options = {}) {
     const spec = CHARACTER_CATALOG[specKey];
     if (!spec) {
-      throw new Error(`Unbekannter Charaktertyp: ${specKey}`);
+      throw new Error(`Unknown character type: ${specKey}`);
     }
     const gltf = await loader.loadAsync(spec.url);
     return new HumanCharacter(spec, gltf, options);
