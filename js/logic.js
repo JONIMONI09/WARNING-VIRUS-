@@ -6,7 +6,7 @@ import {
   PLAYER_RADIUS,
   STAT_UPGRADES,
   WEAPON_TIERS,
-} from './config.js?v=5.2.0';
+} from './config.js?v=6.0.0';
 
 export function xpForLevel(level) {
   const safeLevel = Math.max(1, Math.floor(level));
@@ -244,5 +244,55 @@ export function computeVehicleRamOutcome(vehicleSpeed, targetType = 'enemy') {
     knockbackSpeed: 15 + 11 * intensity,
     launchVy: 9.5 + 4.5 * intensity,
     heavyImpact: spd >= 7,
+  };
+}
+
+export function findSafeSpawnPosition(preferredX, preferredZ, colliders = [], halfSize = ARENA_HALF_SIZE) {
+  const safeHalf = Math.max(10, halfSize - 10);
+  const baseX = Math.max(-safeHalf, Math.min(safeHalf, Number.isFinite(preferredX) ? preferredX : 0));
+  const baseZ = Math.max(-safeHalf, Math.min(safeHalf, Number.isFinite(preferredZ) ? preferredZ : 0));
+
+  for (let ring = 0; ring <= 8; ring++) {
+    const r = ring * 3.2;
+    const samples = ring === 0 ? 1 : 10;
+    for (let i = 0; i < samples; i++) {
+      const ang = (Math.PI * 2 * i) / samples;
+      const cx = Math.max(-safeHalf, Math.min(safeHalf, baseX + Math.cos(ang) * r));
+      const cz = Math.max(-safeHalf, Math.min(safeHalf, baseZ + Math.sin(ang) * r));
+      const blocked = colliders.some((c) => c.active !== false && Math.hypot(cx - c.x, cz - c.z) < (c.r || 1.2) + 2.1);
+      if (!blocked) return { x: cx, z: cz };
+    }
+  }
+  return resolveCircleCollisions(baseX, baseZ, 1.5, colliders, safeHalf);
+}
+
+export function assignDistinctMissileTargets(missileCount, originX, originZ, candidates = []) {
+  const sorted = candidates
+    .map((target) => ({
+      target,
+      dist: Math.hypot((target.position?.x || 0) - originX, (target.position?.z || 0) - originZ),
+    }))
+    .sort((a, b) => a.dist - b.dist)
+    .map((x) => x.target);
+
+  const assignments = [];
+  for (let i = 0; i < missileCount; i++) {
+    assignments.push(sorted.length > 0 ? sorted[i % sorted.length] : null);
+  }
+  return assignments;
+}
+
+export function computeMoneyGain(baseShards, moneyBonusLevel = 0, luckyCharmLevel = 0, rng = Math.random()) {
+  const bonusMult = 1 + Math.max(0, Number(moneyBonusLevel) || 0) * 0.25;
+  const luckyChance = Math.min(0.65, Math.max(0, Number(luckyCharmLevel) || 0) * 0.05);
+  const luckyMult = rng < luckyChance ? 1.5 : 1.0;
+  return Math.max(0, Math.round(Math.max(0, baseShards) * bonusMult * luckyMult));
+}
+
+export function computeBodyguardBenefit(bodyguardCount = 0) {
+  const count = Math.max(0, Math.floor(Number(bodyguardCount) || 0));
+  return {
+    healPerSecond: count * 3.5,
+    damageShareRatio: Math.min(0.68, count * 0.18),
   };
 }

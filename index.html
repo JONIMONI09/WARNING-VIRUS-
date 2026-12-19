@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://api.github.com; font-src 'self'; object-src 'none'; base-uri 'self';">
   <title>Solaris Arena — 3D Superhero Open-World Sandbox</title>
-  <link rel="stylesheet" href="css/styles.css?v=5.2.0">
+  <link rel="stylesheet" href="css/styles.css?v=6.0.0">
 </head>
 <body>
   <!-- Layer 1: 3D WebGL Canvas -->
@@ -80,11 +80,11 @@
             <span id="active-char-label">Vanguard · Pulse Blade</span>
             <span id="hud-shards" class="shards-pill">0 Shards</span>
           </div>
-          <div class="bar-track" aria-label="Health">
-            <div class="bar-fill hp" id="bar-hp"></div>
-          </div>
           <div class="bar-track mini shield-track" aria-label="Energy Shield">
             <div class="bar-fill shield" id="bar-shield"></div>
+          </div>
+          <div class="bar-track" aria-label="Health">
+            <div class="bar-fill hp" id="bar-hp"></div>
           </div>
           <div class="bar-row-mini">
             <div class="bar-track mini" aria-label="Experience">
@@ -163,35 +163,42 @@
       </div>
     </aside>
 
-    <!-- Upgrade Shop Drawer -->
+    <!-- Upgrade Shop Drawer (Searchable & Collapsible) -->
     <aside id="upgrade-drawer" class="drawer left hidden" aria-label="Weapon and hero upgrades">
       <div class="drawer-header-row">
-        <div class="drawer-label">Hero &amp; Weapon Upgrades</div>
+        <div class="drawer-label">Upgrades &amp; Armory</div>
         <button id="btn-close-upgrades" type="button" class="icon-btn" aria-label="Close upgrades">✕</button>
       </div>
-      <div class="drawer-section">
-        <div class="drawer-label">Weapon Tiers</div>
-        <div id="weapon-list" class="upgrade-list"></div>
+      <div class="upgrade-search-wrap">
+        <input id="upgrade-search" type="search" class="upgrade-search-input" placeholder="Search weapons, charms, jet, pet, bodyguard..." autocomplete="off" aria-label="Search upgrades">
       </div>
-      <div class="drawer-section">
-        <div class="drawer-label">Armor, Shield &amp; Powers (Infinite)</div>
+      <details class="drawer-section upgrade-accordion" open>
+        <summary class="drawer-label accordion-summary">Weapons &amp; OP Relics</summary>
+        <div id="weapon-list" class="upgrade-list"></div>
+      </details>
+      <details class="drawer-section upgrade-accordion">
+        <summary class="drawer-label accordion-summary">Armor, Shield, Healing &amp; Charms</summary>
         <div id="stat-upgrade-list" class="upgrade-list"></div>
         <div class="btn-row ci-actions">
           <button id="btn-buy-heal" type="button" class="chip-btn good">Medkit + Heal (35)</button>
         </div>
-      </div>
-      <div class="drawer-section">
-        <div class="drawer-label">Mechanical Pet (Bolt-9)</div>
+      </details>
+      <details class="drawer-section upgrade-accordion">
+        <summary class="drawer-label accordion-summary">Bodyguard Rocket Bots</summary>
+        <div id="bodyguard-shop-list" class="upgrade-list"></div>
+      </details>
+      <details class="drawer-section upgrade-accordion">
+        <summary class="drawer-label accordion-summary">Mechanical Pet (Bolt-9)</summary>
         <div id="pet-shop-list" class="upgrade-list"></div>
-      </div>
-      <div class="drawer-section">
-        <div class="drawer-label">Vehicles, Crew &amp; Workshop</div>
+      </details>
+      <details class="drawer-section upgrade-accordion">
+        <summary class="drawer-label accordion-summary">Vehicles, Crew &amp; Workshop</summary>
         <div id="vehicle-shop-list" class="upgrade-list"></div>
-      </div>
-      <div class="drawer-section">
-        <div class="drawer-label">Arenas &amp; Maps</div>
+      </details>
+      <details class="drawer-section upgrade-accordion" open>
+        <summary class="drawer-label accordion-summary">Arenas &amp; Maps</summary>
         <div id="map-list" class="btn-row wrap"></div>
-      </div>
+      </details>
     </aside>
 
     <!-- Dialogue Card -->
@@ -206,7 +213,7 @@
     </div>
 
     <!-- Desktop PC Keybind Hint -->
-    <div class="pc-hints" aria-hidden="true">WASD Move · Space Jump · Click/F Shoot · R Missiles · Q Ultra · V Vehicle · 1-4 Weapons · B Shop · Tab Ally</div>
+    <div class="pc-hints" aria-hidden="true">WASD Move · Space Jump · Click/F Shoot · R Missiles · Q Ultra · V Vehicle · 1-6 Weapons · B Shop · Tab Ally</div>
 
     <!-- Bottom Touch Controls -->
     <div class="hud-bottom">
@@ -237,6 +244,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/main.js?v=5.2.0"></script>
+  <script type="module" src="js/main.js?v=6.0.0"></script>
 </body>
 </html>

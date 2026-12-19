@@ -8,9 +8,9 @@ import {
   CHARACTER_CATALOG,
   GRAVITY,
   TURN_SPEED,
-} from './config.js?v=5.2.0';
-import { clampPlayerPosition } from './logic.js?v=5.2.0';
-import { createSuperheroCape, createWeaponMesh } from './weapons.js?v=5.2.0';
+} from './config.js?v=6.0.0';
+import { clampPlayerPosition } from './logic.js?v=6.0.0';
+import { createSuperheroCape, createWeaponMesh } from './weapons.js?v=6.0.0';
 
 const loader = new GLTFLoader();
 const tmpScale = new THREE.Vector3();
@@ -252,6 +252,9 @@ export class HumanCharacter {
     // AI state
     this.aiTarget = null;
     this.aiWaitTimer = 0.4 + Math.random() * 1.4;
+    this.charmedTimer = 0;
+    this.ultEnergy = 20;
+    this.inVehicle = null;
   }
 
   static async create(specKey, options = {}) {
@@ -479,7 +482,18 @@ export class HumanCharacter {
       const step = this.speed * dt;
       this.position.x += moveDirX * step;
       this.position.z += moveDirZ * step;
-      const clamped = clampPlayerPosition(this.position.x, this.position.z, colliders);
+      // Wall-avoidance steering so bots turn cleanly away from arena walls
+    const edgeMargin = ARENA_HALF_SIZE - 9;
+    if (Math.abs(this.position.x) > edgeMargin) {
+      this.position.x -= Math.sign(this.position.x) * dt * 4.2;
+      this.aiTarget = null;
+    }
+    if (Math.abs(this.position.z) > edgeMargin) {
+      this.position.z -= Math.sign(this.position.z) * dt * 4.2;
+      this.aiTarget = null;
+    }
+
+    const clamped = clampPlayerPosition(this.position.x, this.position.z, colliders);
       this.position.x = clamped.x;
       this.position.z = clamped.z;
 

@@ -5,14 +5,14 @@ export const BASE_JUMP_VELOCITY = 10.2;
 export const BASE_WALK_SPEED = 4.6;
 export const BASE_RUN_SPEED = 9.2;
 export const TURN_SPEED = 13.0;
-export const MAX_SQUAD_ALLIES = 5;
+export const MAX_SQUAD_ALLIES = 12;
 export const MAX_ENEMIES = 12;
 export const MAX_ACTIVE_CRYSTALS = 12;
 export const SPAWN_SHIELD_DURATION = 3.0;
 
 export const REPO_SLUG = 'JONIMONI09/solaris-arena-3d';
-export const APP_VERSION = '5.2.0';
-export const APP_BUILD_TIMESTAMP = '2026-12-19T14:42:00Z';
+export const APP_VERSION = '6.0.0';
+export const APP_BUILD_TIMESTAMP = '2026-12-19T15:05:00Z';
 
 export const GRAPHICS_PRESETS = {
   low: {
@@ -94,6 +94,34 @@ export const WEAPON_TIERS = [
     accent: 0xfef3c7,
     description: 'Mythic solar warhammer unleashing explosive golden nova waves.',
   },
+  {
+    id: 'void_sovereign',
+    tier: 5,
+    name: 'Void Sovereign',
+    cost: 950,
+    damage: 145,
+    range: 48,
+    cooldown: 0.24,
+    projectileSpeed: 58,
+    color: 0x6366f1,
+    accent: 0xe0e7ff,
+    description: 'Hyper-charged astral railgun tearing through armor and squads.',
+  },
+  {
+    id: 'daemon_reaper',
+    tier: 6,
+    name: 'Daemon Soulreaper',
+    cost: 2400,
+    damage: 210,
+    range: 52,
+    cooldown: 0.22,
+    projectileSpeed: 62,
+    color: 0xe11d48,
+    accent: 0xfecdd3,
+    lifesteal: 0.28,
+    mindControl: true,
+    description: 'OP relic: drains enemy life to heal you and turns regular bots against their allies until they explode. (No effect on Mega Boss.)',
+  },
 ];
 
 export const STAT_UPGRADES = [
@@ -152,6 +180,30 @@ export const STAT_UPGRADES = [
     costStep: 60,
     maxLevel: 99,
     bonusText: '+18% Homing Missile DMG',
+  },
+  {
+    id: 'healFactor',
+    name: 'Healing Factor',
+    baseCost: 85,
+    costStep: 70,
+    maxLevel: 99,
+    bonusText: '+4 HP/s Passive Regen',
+  },
+  {
+    id: 'luckyCharm',
+    name: 'Lucky Charm',
+    baseCost: 110,
+    costStep: 90,
+    maxLevel: 50,
+    bonusText: '+5% Crit (2x DMG) & Bonus Shards',
+  },
+  {
+    id: 'moneyBonus',
+    name: 'Money Bonus Charm',
+    baseCost: 140,
+    costStep: 110,
+    maxLevel: 50,
+    bonusText: '+25% Shards Earned',
   },
 ];
 

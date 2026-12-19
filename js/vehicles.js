@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three/three.module.js';
-import { computeVehicleMobility } from './logic.js?v=5.2.0';
+import { computeVehicleMobility } from './logic.js?v=6.0.0';
 
 function mat(color, metalness = 0.65, roughness = 0.32) {
   return new THREE.MeshStandardMaterial({ color, metalness, roughness });
@@ -37,6 +37,8 @@ export class ArenaVehicle {
     this.speed = 0;
     this.fireCooldown = 0;
     this.smokeTimer = 0;
+    this.crewPilot = null;
+    this.turretYaw = 0;
 
     this.root = new THREE.Group();
     this.bodyGroup = new THREE.Group();
@@ -247,6 +249,19 @@ export class ArenaVehicle {
   getMuzzleWorldPosition(targetVec) {
     this.root.updateMatrixWorld(true);
     return this.muzzle.getWorldPosition(targetVec);
+  }
+
+  aimTurretAt(targetX, targetZ, dt) {
+    if (!this.turretHead) return;
+    const worldAngle = Math.atan2(targetX - this.position.x, targetZ - this.position.z);
+    let desiredLocal = worldAngle - this.yaw;
+    while (desiredLocal > Math.PI) desiredLocal -= Math.PI * 2;
+    while (desiredLocal < -Math.PI) desiredLocal += Math.PI * 2;
+    let diff = desiredLocal - this.turretHead.rotation.y;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    this.turretHead.rotation.y += diff * Math.min(1, dt * 8.5);
+    this.turretYaw = this.yaw + this.turretHead.rotation.y;
   }
 
   updateVisuals(dt, elapsed, camera) {

@@ -921,3 +921,65 @@ body {
   color: #fff;
   border-color: rgba(125, 211, 252, 0.8);
 }
+
+/* v6.0.0: Searchable Collapsible Upgrade Drawer & Shield-First Bars */
+.bar-track.shield-track {
+  margin-bottom: 4px;
+  height: 7px;
+  background: rgba(56, 189, 248, 0.16);
+}
+
+.bar-fill.shield {
+  background: linear-gradient(90deg, #38bdf8, #818cf8);
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.6);
+}
+
+.upgrade-search-wrap {
+  margin-bottom: 10px;
+}
+
+.upgrade-search-input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  background: rgba(15, 23, 42, 0.88);
+  color: var(--text);
+  font-size: 13px;
+  outline: none;
+}
+
+.upgrade-search-input:focus {
+  border-color: var(--cyan);
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.25);
+}
+
+.upgrade-accordion {
+  margin-bottom: 8px;
+}
+
+.accordion-summary {
+  cursor: pointer;
+  list-style: none;
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0;
+}
+
+.accordion-summary::after {
+  content: "+";
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--cyan);
+}
+
+.upgrade-accordion[open] > .accordion-summary {
+  margin-bottom: 8px;
+}
+
+.upgrade-accordion[open] > .accordion-summary::after {
+  content: "-";
+}

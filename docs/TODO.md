@@ -1,5 +1,20 @@
 # Solaris Arena 3D — Project TODO & Audit
 
+## Completed (v6.0.0)
+
+- [x] Fix roof **Turret Rotation** (`ArenaVehicle.aimTurretAt`) + automatic crew-piloted firing when repaired & upgraded
+- [x] Fix **Dead-State Combat Guard** (cannot fire missiles/attack/toggle vehicle while dead)
+- [x] Fix **Spawning Trapped** (`findSafeSpawnPosition` used on initial spawn, respawn, and Reset)
+- [x] Raise **Tower HP** (`25,000 HP` siege structures instead of fragile 260 HP)
+- [x] Add **Unique Fixed Missile Target Locking** (`assignDistinctMissileTargets`: 1 missile per distinct enemy while available) + Sky Jet 4-missile volleys
+- [x] Add **Wall-Avoidance Steering** inside `HumanCharacter.updateAi`
+- [x] Raise `MAX_SQUAD_ALLIES = 12` + **Ally & Enemy Ults**
+- [x] Add **Bodyguard Rocket Bots** (expensive escalating cost, safe 6.8 m / 9.2 m ring orbit, rockets, **healing aura**, **damage share**)
+- [x] Add **OP Weapons**: Tier 5 *Void Sovereign* & Tier 6 *Daemon Soulreaper* (**lifesteal + non-boss mind-control until explosion**)
+- [x] Add **Healing Factor**, **Lucky Charm** (2x crits + bonus shards), **Money Bonus Charm** (+25% Shards/lvl), and **Shield bar visually above HP**
+- [x] Overhaul **Upgrade Drawer UI/UX**: live **Search bar (`#upgrade-search`)** + collapsible **`<details>` accordion sections**
+- [x] Stamp all 22 internal ES module imports and `index.html` with `?v=6.0.0`
+
 ## Completed (v5.2.0)
 
 - [x] Add **Vehicle Ramming Physics** (`computeVehicleRamOutcome`): ramming smaller bots deals speed-scaled damage and **launches them flying** (`HumanCharacter.launch()` with gravity & tumble spin)

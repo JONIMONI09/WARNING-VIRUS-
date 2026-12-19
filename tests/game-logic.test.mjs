@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { APP_VERSION, ARENA_HALF_SIZE, MAX_ENEMIES, REPO_SLUG, SPAWN_SHIELD_DURATION, STORY_CHAPTERS } from '../js/config.js';
+import { APP_VERSION, ARENA_HALF_SIZE, MAX_ENEMIES, MAX_SQUAD_ALLIES, REPO_SLUG, SPAWN_SHIELD_DURATION, STORY_CHAPTERS, WEAPON_TIERS } from '../js/config.js';
 import { logger } from '../js/logger.js';
 import {
   compareSemver,
@@ -17,7 +17,11 @@ import {
   applyXpGain,
   canUnitDamage,
   clampVehicleSpawnPosition,
+  assignDistinctMissileTargets,
+  computeBodyguardBenefit,
+  computeMoneyGain,
   computeVehicleRamOutcome,
+  findSafeSpawnPosition,
   computeHeroStats,
   getUpgradeCost,
   isNewerUpdate,
@@ -349,4 +353,35 @@ test('computeVehicleRamOutcome sends small enemies flying and damages vehicle on
 test('v5.2.0 enemy density and 3s respawn spawn protection shield invariants', () => {
   assert.ok(MAX_ENEMIES >= 12);
   assert.equal(SPAWN_SHIELD_DURATION, 3.0);
+});
+
+test('findSafeSpawnPosition avoids pillars and never spawns trapped', () => {
+  const pillars = [{ x: 0, z: 0, r: 3.0 }];
+  const pos = findSafeSpawnPosition(0, 0, pillars, ARENA_HALF_SIZE);
+  assert.ok(Math.hypot(pos.x, pos.z) >= 5.0, `Expected clear spawn away from pillar, got (${pos.x}, ${pos.z})`);
+});
+
+test('assignDistinctMissileTargets locks at most 1 missile per distinct target first', () => {
+  const cands = [
+    { id: 'a', position: { x: 5, z: 0 } },
+    { id: 'b', position: { x: 10, z: 0 } },
+    { id: 'c', position: { x: 15, z: 0 } },
+  ];
+  const assigned = assignDistinctMissileTargets(3, 0, 0, cands);
+  assert.deepEqual(assigned.map((t) => t.id), ['a', 'b', 'c']);
+});
+
+test('computeMoneyGain and computeBodyguardBenefit scale properly', () => {
+  assert.equal(computeMoneyGain(100, 0, 0, 0.99), 100);
+  assert.equal(computeMoneyGain(100, 2, 0, 0.99), 150);
+  assert.equal(computeMoneyGain(100, 2, 4, 0.01), 225);
+  const bg2 = computeBodyguardBenefit(2);
+  assert.equal(bg2.healPerSecond, 7);
+  assert.ok(bg2.damageShareRatio > 0.3);
+});
+
+test('v6.0.0 includes OP Tier 5/6 weapons and raised squad cap', () => {
+  assert.ok(MAX_SQUAD_ALLIES >= 12);
+  const daemon = WEAPON_TIERS.find((w) => w.id === 'daemon_reaper');
+  assert.ok(daemon && daemon.lifesteal > 0 && daemon.mindControl === true);
 });

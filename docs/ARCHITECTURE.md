@@ -29,3 +29,10 @@ Every frame evaluates `isSimulationActive({ started, upgradeOpen, dialogueOpen }
 
 - **Paused (`false`)**: Gameplay timers, AI combat, projectiles, damage, crystal pickups, and passive Ultra recharge do **not** run. Only idle hero showcase animation, soft turntable orbit (when on Main Menu), world ambient rotation, and rendering execute.
 - **Active (`true`)**: Full player physics, double jump, jump pads, ground slam, team AI, projectiles, hit detection, XP/Shard rewards, and quest updates execute.
+
+## v6.0.0 Subsystems
+
+- `js/logger.js`: Structured English console logger with ISO-8601 timestamps, 200-entry ring buffer (`window.__APP_DEBUG__.getLogs()`), and global error/rejection hooks.
+- `js/pets.js`: Rigged `RobotExpressive.glb` mechanical pet (`Bolt-9`) with auto-follow, auto-attack, energy drain, fatigue alerts, food recharge, and upgrades.
+- `js/vehicles.js`: `Vanguard Rover` (rotating roof turret via `aimTurretAt`, wheel spin, crew auto-fire) and `Solaris Sky Jet` (4-rocket distinct-target barrage) with speed-scaled ramming damage and wall/boss recoil.
+- **Cache-Busting Guarantee**: Every internal `from './*.js?v=<APP_VERSION>'` import across `js/*.js` is verified by `tests/game-logic.test.mjs` so browsers can never mix stale cached modules across updates.

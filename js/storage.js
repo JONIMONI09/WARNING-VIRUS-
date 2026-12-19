@@ -4,7 +4,7 @@ import {
   GRAPHICS_PRESETS,
   STAT_UPGRADES,
   WEAPON_TIERS,
-} from './config.js?v=5.2.0';
+} from './config.js?v=6.0.0';
 
 export const SAVE_STORAGE_KEY = 'solaris_arena_save_v1';
 export const CURRENT_SAVE_SCHEMA_VERSION = 1;
@@ -31,6 +31,7 @@ export function createDefaultSaveData() {
     questStage: 0,
     wave: 1,
     crewLevel: 0,
+    bodyguardCount: 0,
     mapId: 'solaris',
     storyStep: 0,
     petOwned: false,
@@ -146,6 +147,7 @@ export function sanitizeAndMigrateSave(rawInput, options = {}) {
     ['questStage', 0, 3, 'quest stage'],
     ['wave', 1, 999, 'wave'],
     ['crewLevel', 0, 99, 'crew level'],
+    ['bodyguardCount', 0, 8, 'bodyguards'],
     ['storyStep', 0, 6, 'story step'],
     ['petLevel', 1, 99, 'pet level'],
   ];
@@ -201,7 +203,7 @@ export function sanitizeAndMigrateSave(rawInput, options = {}) {
       const validSet = new Set([1]);
       let hadInvalid = false;
       for (const item of payload.unlockedWeapons) {
-        const tier = clampFiniteInt(item, 1, 4);
+        const tier = clampFiniteInt(item, 1, 6);
         if (tier !== null && VALID_WEAPON_TIERS.has(tier)) {
           validSet.add(tier);
         } else {
@@ -220,7 +222,7 @@ export function sanitizeAndMigrateSave(rawInput, options = {}) {
 
   // Equipped weapon tier
   if ('weaponTier' in payload) {
-    const tier = clampFiniteInt(payload.weaponTier, 1, 4);
+    const tier = clampFiniteInt(payload.weaponTier, 1, 6);
     if (tier !== null && data.unlockedWeapons.includes(tier)) {
       data.weaponTier = tier;
       recoveredCount += 1;
