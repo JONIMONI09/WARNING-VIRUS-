@@ -8,9 +8,9 @@ import {
   CHARACTER_CATALOG,
   GRAVITY,
   TURN_SPEED,
-} from './config.js?v=7.3.2';
-import { clampPlayerPosition } from './logic.js?v=7.3.2';
-import { createSuperheroCape, createWeaponMesh } from './weapons.js?v=7.3.2';
+} from './config.js?v=7.4.0';
+import { clampPlayerPosition } from './logic.js?v=7.4.0';
+import { createSuperheroCape, createWeaponMesh } from './weapons.js?v=7.4.0';
 
 const loader = new GLTFLoader();
 const tmpScale = new THREE.Vector3();

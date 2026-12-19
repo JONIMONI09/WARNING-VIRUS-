@@ -471,8 +471,8 @@ test('v7.3.0 enforces no duplicate maxHp:260 in world.js and spawns multiple bos
   const worldText = readFileSync(new URL('../js/world.js', import.meta.url), 'utf8');
   assert.ok(!worldText.includes('maxHp: 260'), 'Duplicate maxHp: 260 must not exist in world.js');
   assert.equal(computeWaveConfig(3).bossCount, 1);
-  assert.equal(computeWaveConfig(6).bossCount, 2);
-  assert.equal(computeWaveConfig(9).bossCount, 3);
+  assert.equal(computeWaveConfig(6).bossCount, 1);
+  assert.equal(computeWaveConfig(9).bossCount, 2);
 });
 
 test('v7.3.1 prevents top-level TDZ access to const/let bindings across all js modules', () => {
@@ -581,4 +581,21 @@ test('v7.3.2 freezes audio, timers, and world on pause and orbits camera during 
   assert.match(mainSrc, /sfx\.setPaused\(true\)/);
   assert.match(mainSrc, /sfx\.setPaused\(false\)/);
   assert.match(mainSrc, /function scheduleWhenActive\(/);
+});
+
+test('v7.4.0 mainMenuOpen pauses game, caps bosses at 2, protects hero shield, restores crew & adds bomber fleet', () => {
+  assert.equal(isSimulationActive({ started: true, mainMenuOpen: true }), false);
+  assert.equal(isSimulationActive({ started: true, mainMenuOpen: false }), true);
+  assert.ok(computeWaveConfig(3).bossCount <= 2);
+  assert.ok(computeWaveConfig(9).bossCount <= 2);
+  assert.ok(computeWaveConfig(30).bossCount <= 2);
+  assert.ok(computeWaveConfig(77).bossCount <= 2);
+
+  const mainSrc = readFileSync(resolve(process.cwd(), 'js/main.js'), 'utf8');
+  assert.match(mainSrc, /mainMenuOpen: !dom\.mainMenu\.classList\.contains\('hidden'\)/);
+  assert.match(mainSrc, /function returnToPrimaryHero\(/);
+  assert.match(mainSrc, /function respawnHeroAndRestoreCrew\(/);
+  assert.match(mainSrc, /function callAirstrikeBomberFleet\(/);
+  assert.match(mainSrc, /autoFeedPet/);
+  assert.match(mainSrc, /bgLives/);
 });

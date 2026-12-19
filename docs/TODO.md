@@ -119,3 +119,13 @@
 - [x] Include `menuOpen` in `isSimulationActive()` so opening the Control/Settings drawer pauses everything
 - [x] Add `sfx.setPaused()` to suspend WebAudio `AudioContext` and block new or delayed sound effects while paused
 - [x] Freeze `world.update()` during gameplay pause and wrap respawn/spawn `setTimeout` callbacks in `scheduleWhenActive()`
+
+## v7.4.0 — Main-Menu Pause, Respawn & Crew Restore, Bomber Fleet, Double-Tab Hero & Auto-Feed Pets
+- [x] Add `mainMenuOpen` to `isSimulationActive()` so opening `#main-menu` fully pauses combat, AI, timers, and audio
+- [x] Make 3s Spawn Shield 100% impenetrable across daemon chain explosions and vehicle hits
+- [x] Unify hero respawn via `respawnHeroAndRestoreCrew()` (safe spot, exits vehicle, restores all downed crew & bodyguards with 2 lives + fresh shields)
+- [x] Cap wave `bossCount` at max 2 and prevent duplicate alive `DEMON EYE` bosses
+- [x] Add double-`Tab` shortcut (`returnToPrimaryHero()`) to instantly return to your primary player hero
+- [x] Fix vehicle exit position using `clampVehicleSpawnPosition()`, smooth vehicle camera follow, and explicit `occupant` lock
+- [x] Make Medkit (`btnBuyHeal`) heal all allies & bodyguards with green pulse rings and visual cyan damage-share rings
+- [x] Add **Giant Bomber + 4 Escort Jets Airstrike** (15,000 Shards) and **Pet Auto-Feed** toggle (250 Shards)

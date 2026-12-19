@@ -15,7 +15,7 @@ import {
   STORY_CHAPTERS,
   VEHICLE_SHOP,
   WEAPON_TIERS,
-} from './config.js?v=7.3.2';
+} from './config.js?v=7.4.0';
 import {
   applyXpGain,
   assignDistinctMissileTargets,
@@ -41,15 +41,15 @@ import {
   isSimulationActive,
   shouldTriggerGroundSlam,
   xpForLevel,
-} from './logic.js?v=7.3.2';
-import { buildWorld } from './world.js?v=7.3.2';
-import { HumanCharacter } from './character.js?v=7.3.2';
-import { ArenaVehicle } from './vehicles.js?v=7.3.2';
-import { installGlobalErrorLogging, logger } from './logger.js?v=7.3.2';
-import { MechanicalPet } from './pets.js?v=7.3.2';
-import { InputController } from './input.js?v=7.3.2';
-import { sfx } from './audio.js?v=7.3.2';
-import { UpdateWatcher, reloadWithCacheBust } from './updater.js?v=7.3.2';
+} from './logic.js?v=7.4.0';
+import { buildWorld } from './world.js?v=7.4.0';
+import { HumanCharacter } from './character.js?v=7.4.0';
+import { ArenaVehicle } from './vehicles.js?v=7.4.0';
+import { installGlobalErrorLogging, logger } from './logger.js?v=7.4.0';
+import { MechanicalPet } from './pets.js?v=7.4.0';
+import { InputController } from './input.js?v=7.4.0';
+import { sfx } from './audio.js?v=7.4.0';
+import { UpdateWatcher, reloadWithCacheBust } from './updater.js?v=7.4.0';
 import {
   MAX_IMPORT_BYTES,
   buildSaveEnvelope,
@@ -58,7 +58,7 @@ import {
   loadGameFromBrowser,
   sanitizeAndMigrateSave,
   saveGameToBrowser,
-} from './storage.js?v=7.3.2';
+} from './storage.js?v=7.4.0';
 
 installGlobalErrorLogging();
 const isDesktopClient = typeof window !== 'undefined'
@@ -275,6 +275,11 @@ const state = {
   lightingIdx: 0,
   graphicsCycle: ['low', 'balanced', 'high'],
   graphicsIdx: 1,
+  primaryHero: null,
+  lastTabTime: 0,
+  autoFeedPet: false,
+  airstrikes: [],
+  petCount: 1,
   _spawningCheck: false,
 };
 
@@ -284,6 +289,7 @@ function isSimCurrentlyActive() {
     upgradeOpen: !dom.upgradeDrawer.classList.contains('hidden'),
     dialogueOpen: !dom.dialogueCard.classList.contains('hidden'),
     menuOpen: !dom.drawer.classList.contains('hidden'),
+    mainMenuOpen: !dom.mainMenu.classList.contains('hidden'),
   });
 }
 
@@ -590,20 +596,34 @@ function updateQuestDisplay() {
 
 function damageHeroWithArmorAndShield(hero, rawDamage, fromX, fromZ) {
   if (state.spawnShieldTimer > 0) {
-    hero.hitFlashTimer = 0.08;
-    spawnShockwaveRing(hero.position.x, hero.position.y + 0.9, hero.position.z, 0x38bdf8, 2.2, 0.2);
+    spawnShockwaveRing(hero.position.x, hero.position.y + 0.9, hero.position.z, 0x38bdf8, 2.6, 0.22);
     return false;
   }
-  // Bodyguards absorb a share of incoming damage when nearby
+  // Bodyguards absorb a share of incoming damage when nearby with visual shield-deflect rings
   const nearbyGuards = state.bodyguards.filter(
-    (bg) => bg.alive && Math.hypot(bg.position.x - hero.position.x, bg.position.z - hero.position.z) < 12
+    (bg) => bg.alive && Math.hypot(bg.position.x - hero.position.x, bg.position.z - hero.position.z) < 14
   );
   const bgBenefit = computeBodyguardBenefit(nearbyGuards.length);
   const sharedRaw = bgBenefit.damageShareRatio > 0 ? rawDamage * (1 - bgBenefit.damageShareRatio) : rawDamage;
   if (nearbyGuards.length > 0 && bgBenefit.damageShareRatio > 0) {
     const perGuard = Math.max(1, Math.round((rawDamage * bgBenefit.damageShareRatio) / nearbyGuards.length));
+    spawnShockwaveRing(hero.position.x, hero.position.y + 0.6, hero.position.z, 0x22d3ee, 2.4, 0.25);
     for (const bg of nearbyGuards) {
-      bg.takeDamage(perGuard, fromX, fromZ);
+      if ((bg.bgShield || 0) > 0) {
+        const absorbed = Math.min(bg.bgShield, perGuard);
+        bg.bgShield -= absorbed;
+        const rem = perGuard - absorbed;
+        spawnShockwaveRing(bg.position.x, bg.position.y + 0.8, bg.position.z, 0x38bdf8, 1.8, 0.22);
+        if (rem > 0) bg.takeDamage(rem, fromX, fromZ);
+      } else {
+        const died = bg.takeDamage(perGuard, fromX, fromZ);
+        if (died && (bg.bgLives || 0) > 1) {
+          bg.bgLives -= 1;
+          bg.resetPose(bg.position.x + 1.2, bg.position.z + 1.2);
+          bg.bgShield = bg.bgMaxShield || 80;
+          showEventBanner('BODYGUARD EXTRA LIFE ACTIVATED!');
+        }
+      }
     }
   }
   const mitigation = computeArmorMitigation(state.upgrades.armor || 0);
@@ -887,17 +907,21 @@ function toggleVehicleEntry() {
   const hero = getHero();
   if (!hero || !hero.alive) return;
   if (state.activeVehicle) {
-    state.activeVehicle.occupied = false;
-    hero.position.set(state.activeVehicle.position.x + 2.6, 0, state.activeVehicle.position.z);
+    const v = state.activeVehicle;
+    v.occupied = false;
+    v.occupant = null;
+    const safeExit = clampVehicleSpawnPosition(v.position.x + 3.2, v.position.z + 1.4, world.colliders);
+    hero.position.set(safeExit.x, 0, safeExit.z);
     hero.root.visible = true;
     state.activeVehicle = null;
     dom.btnVehicle.textContent = 'Enter (V)';
     updateHud();
     return;
   }
-  if (state.nearbyVehicle && state.nearbyVehicle.alive) {
+  if (state.nearbyVehicle && state.nearbyVehicle.alive && !state.nearbyVehicle.occupied) {
     state.activeVehicle = state.nearbyVehicle;
     state.activeVehicle.occupied = true;
+    state.activeVehicle.occupant = 'player';
     hero.root.visible = false;
     dom.btnVehicle.textContent = 'Exit (V)';
     showEventBanner(`PILOTING ${state.activeVehicle.name.toUpperCase()}`);
@@ -946,6 +970,54 @@ function feedActivePet() {
 function renderPetShop() {
   if (!dom.petShopList) return;
   dom.petShopList.textContent = '';
+  const airRow = document.createElement('div');
+  airRow.className = 'upgrade-item';
+  const airInfo = document.createElement('div');
+  airInfo.className = 'upgrade-meta';
+  const airTitle = document.createElement('strong');
+  airTitle.textContent = 'Giant Bomber + 4 Escort Jets';
+  const airDesc = document.createElement('span');
+  airDesc.textContent = 'Carpet-bombs enemy waves & damages bosses across the arena.';
+  airInfo.append(airTitle, airDesc);
+  const airBtn = document.createElement('button');
+  airBtn.type = 'button';
+  airBtn.className = 'btn-primary';
+  airBtn.textContent = 'Call (15,000)';
+  airBtn.disabled = state.shards < 15000;
+  airBtn.addEventListener('click', () => {
+    callAirstrikeBomberFleet();
+    renderPetShop();
+  });
+  airRow.append(airInfo, airBtn);
+  dom.petShopList.appendChild(airRow);
+
+  const autoRow = document.createElement('div');
+  autoRow.className = 'upgrade-item';
+  const autoInfo = document.createElement('div');
+  autoInfo.className = 'upgrade-meta';
+  const autoTitle = document.createElement('strong');
+  autoTitle.textContent = 'Pet Auto-Feed';
+  const autoDesc = document.createElement('span');
+  autoDesc.textContent = 'Auto-feeds tired pets (<= 20%) using 25 Shards.';
+  autoInfo.append(autoTitle, autoDesc);
+  const autoBtn = document.createElement('button');
+  autoBtn.type = 'button';
+  autoBtn.className = state.autoFeedPet ? 'btn-active' : 'btn-secondary';
+  autoBtn.textContent = state.autoFeedPet ? 'ON' : 'Enable (250)';
+  autoBtn.addEventListener('click', () => {
+    if (!state.autoFeedPet) {
+      if (state.shards < 250) return;
+      state.shards -= 250;
+      state.autoFeedPet = true;
+      showEventBanner('PET AUTO-FEED ENABLED!');
+    } else {
+      state.autoFeedPet = false;
+    }
+    renderPetShop();
+    scheduleAutoSave();
+  });
+  autoRow.append(autoInfo, autoBtn);
+  dom.petShopList.appendChild(autoRow);
 
   const row = document.createElement('div');
   row.className = 'upgrade-item';
@@ -1387,6 +1459,104 @@ function triggerHeroAttack() {
   state.ultraEnergy = Math.min(100, state.ultraEnergy + 4);
 }
 
+function returnToPrimaryHero() {
+  if (!state.primaryHero) return;
+  const idx = state.characters.indexOf(state.primaryHero);
+  if (idx < 0) return;
+  const prev = getHero();
+  if (prev && prev !== state.primaryHero) {
+    prev.isPlayer = false;
+    prev.team = 'ally';
+  }
+  state.activeIndex = idx;
+  state.primaryHero.isPlayer = true;
+  state.primaryHero.team = 'hero';
+  if (!state.primaryHero.alive) {
+    const safe = findSafeSpawnAwayFromEnemies(0, 0, world.colliders, state.characters.filter((c) => c.alive && c.team === 'enemy'));
+    state.primaryHero.resetPose(safe.x, safe.z);
+    grantSpawnShield(SPAWN_SHIELD_DURATION);
+  }
+  state.primaryHero.root.visible = true;
+  showEventBanner('RETURNED TO PRIMARY HERO!');
+  updateHud();
+}
+
+function respawnHeroAndRestoreCrew() {
+  if (state.activeVehicle) {
+    state.activeVehicle.occupied = false;
+    state.activeVehicle.occupant = null;
+    state.activeVehicle = null;
+    dom.btnVehicle.textContent = 'Enter (V)';
+  }
+  const hero = state.primaryHero || getHero();
+  if (!hero) return;
+  const safeRespawn = findSafeSpawnAwayFromEnemies(0, 0, world.colliders, state.characters.filter((c) => c.alive && c.team === 'enemy'));
+  hero.resetPose(safeRespawn.x, safeRespawn.z);
+  hero.root.visible = true;
+  state.activeIndex = Math.max(0, state.characters.indexOf(hero));
+  hero.isPlayer = true;
+  hero.team = 'hero';
+  state.shield = computeMaxShield(state.upgrades.shield || 0);
+  // Restore all downed crew & bodyguards with 2 lives and fresh shields!
+  let aIdx = 0;
+  for (const ch of state.characters) {
+    if (ch !== hero && (ch.team === 'ally' || ch.isBodyguard)) {
+      const ang = aIdx * 1.15;
+      const dist = ch.isBodyguard ? 6.8 : 8.5;
+      const sp = clampVehicleSpawnPosition(safeRespawn.x + Math.cos(ang) * dist, safeRespawn.z + Math.sin(ang) * dist, world.colliders);
+      if (!ch.alive) ch.resetPose(sp.x, sp.z);
+      else ch.heal(ch.maxHp);
+      if (ch.isBodyguard) {
+        ch.bgLives = 2;
+        ch.bgMaxShield = 80 + (state.upgrades.shield || 0) * 35;
+        ch.bgShield = ch.bgMaxShield;
+      }
+      spawnShockwaveRing(ch.position.x, 0.25, ch.position.z, 0x22c55e, 2.5, 0.35);
+      aIdx += 1;
+    }
+  }
+  grantSpawnShield(SPAWN_SHIELD_DURATION);
+  showEventBanner('HERO & CREW RESTORED (3s SHIELD)!');
+  updateHud();
+}
+
+function callAirstrikeBomberFleet() {
+  const cost = 15000;
+  if (state.shards < cost) {
+    showEventBanner(`NEED ${cost.toLocaleString()} SHARDS FOR AIRSTRIKE!`);
+    return;
+  }
+  state.shards -= cost;
+  sfx.playUltra();
+  showEventBanner('GIANT BOMBER & 4 JET ESCORT INBOUND!');
+  const group = new THREE.Group();
+  const hull = new THREE.Mesh(
+    new THREE.BoxGeometry(8.5, 2.2, 4.2),
+    new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.75, roughness: 0.3 })
+  );
+  const wing = new THREE.Mesh(
+    new THREE.BoxGeometry(16, 0.45, 3.2),
+    new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.8, roughness: 0.28 })
+  );
+  group.add(hull, wing);
+  // 4 escort jets in V-formation
+  for (let i = -2; i <= 2; i++) {
+    if (i === 0) continue;
+    const jet = new THREE.Mesh(
+      new THREE.ConeGeometry(0.9, 3.6, 5),
+      new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.55 })
+    );
+    jet.rotation.x = Math.PI * 0.5;
+    jet.position.set(i * 6.5, -1.2, -Math.abs(i) * 3.2);
+    group.add(jet);
+  }
+  group.position.set(0, 22, -(ARENA_HALF_SIZE + 25));
+  scene.add(group);
+  state.airstrikes.push({ mesh: group, z: -(ARENA_HALF_SIZE + 25), bombTimer: 0.15, bombsDropped: 0 });
+  updateHud();
+  scheduleAutoSave();
+}
+
 function triggerUltraAttack() {
   const hero = getHero();
   if (!hero || !hero.alive || state.ultraEnergy < 100) return;
@@ -1428,7 +1598,7 @@ function triggerUltraAttack() {
 function handleEnemyDefeated(enemy) {
   state.botsDefeated += 1;
   // Phase 2: Defeating Mega Titan Boss spawns the flying DEMON EYE!
-  if (enemy.isBoss && !enemy.isDemonEye) {
+  if (enemy.isBoss && !enemy.isDemonEye && !state.characters.some((c) => c.alive && c.isDemonEye)) {
     spawnDemonEyeBoss(enemy.position.x, enemy.position.z).catch((e) => logger.error('DemonEye', e.message));
   }
   if (enemy.isDemonEye) {
@@ -2177,6 +2347,18 @@ dom.btnXbot.addEventListener('click', () => {
 dom.btnSpawnAlly.addEventListener('click', () => spawnSquadAlly().catch((e) => showError(e.message)));
 dom.btnSpawnEnemy.addEventListener('click', () => spawnRogueBot().catch((e) => showError(e.message)));
 dom.btnSwitchNpc.addEventListener('click', cycleActiveHero);
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'Tab' && state.started) {
+    e.preventDefault();
+    const nowMs = performance.now();
+    if (nowMs - state.lastTabTime < 360) {
+      returnToPrimaryHero();
+    } else {
+      cycleActiveHero();
+    }
+    state.lastTabTime = nowMs;
+  }
+});
 dom.btnCameraMode.addEventListener('click', toggleCameraMode);
 dom.btnLighting.addEventListener('click', cycleLighting);
 dom.btnGraphics.addEventListener('click', cycleGraphics);
@@ -2248,10 +2430,20 @@ if (dom.btnBuyHeal) {
     if (state.shards < 35) return;
     state.shards -= 35;
     const hero = getHero();
-    if (hero) hero.heal(Math.round(hero.maxHp * 0.65));
+    if (hero) {
+      hero.heal(Math.round(hero.maxHp * 0.65));
+      spawnShockwaveRing(hero.position.x, 0.25, hero.position.z, 0x22c55e, 3.0, 0.35);
+    }
     state.shield = computeMaxShield(state.upgrades.shield || 0);
+    for (const ch of state.characters) {
+      if (ch.alive && (ch.team === 'ally' || ch.isBodyguard)) {
+        ch.heal(Math.round(ch.maxHp * 0.75));
+        if (ch.isBodyguard) ch.bgShield = ch.bgMaxShield || 80;
+        spawnShockwaveRing(ch.position.x, 0.25, ch.position.z, 0x22c55e, 2.4, 0.35);
+      }
+    }
     sfx.playCrystal();
-    showEventBanner('MEDKIT & SHIELD RESTORED!');
+    showEventBanner('MEDKIT, SHIELD & CREW RESTORED!');
     renderUpgradeShop();
     updateHud();
     scheduleAutoSave();
@@ -2479,6 +2671,44 @@ function animate(now) {
 
   // Resume audio and grant fresh shield whenever resuming from pause!
   sfx.setPaused(false);
+  if (!state.primaryHero && hero && hero.isPlayer) state.primaryHero = hero;
+  // Smooth camera follow while driving/flying a vehicle
+  if (state.activeVehicle && state.activeVehicle.alive) {
+    const vp = state.activeVehicle.position;
+    deltaTarget.set(vp.x - controls.target.x, (vp.y + 1.4) - controls.target.y, vp.z - controls.target.z);
+    controls.target.add(deltaTarget);
+    camera.position.add(deltaTarget);
+  }
+  // Auto-feed pet if enabled and energy <= 20%
+  if (state.autoFeedPet && state.petOwned && state.pet && state.pet.energy <= 20 && state.shards >= 25) {
+    state.shards -= 25;
+    state.pet.feed(100);
+    state.petEnergy = 100;
+  }
+  // Update Giant Bomber & Jet Escort Airstrikes
+  for (let ai = state.airstrikes.length - 1; ai >= 0; ai--) {
+    const strike = state.airstrikes[ai];
+    strike.z += 38 * dt;
+    strike.mesh.position.z = strike.z;
+    strike.bombTimer -= dt;
+    if (strike.bombTimer <= 0 && strike.z > -ARENA_HALF_SIZE + 5 && strike.z < ARENA_HALF_SIZE - 5) {
+      strike.bombTimer = 0.24;
+      const bx = (Math.random() - 0.5) * 34;
+      spawnShockwaveRing(bx, 0.3, strike.z, 0xf97316, 9.0, 0.45);
+      spawnBurst(bx, 1.4, strike.z, 0xfbbf24, 18, 12);
+      sfx.playUltra();
+      for (const ch of [...state.characters]) {
+        if (ch.alive && ch.team === 'enemy' && Math.hypot(ch.position.x - bx, ch.position.z - strike.z) < 12) {
+          const dead = ch.takeDamage(ch.isBoss ? 220 : 9999, bx, strike.z);
+          if (dead) handleEnemyDefeated(ch);
+        }
+      }
+    }
+    if (strike.z > ARENA_HALF_SIZE + 35) {
+      scene.remove(strike.mesh);
+      state.airstrikes.splice(ai, 1);
+    }
+  }
   if (!state.wasSimActive) {
     state.wasSimActive = true;
     grantSpawnShield(SPAWN_SHIELD_DURATION);
@@ -2896,7 +3126,7 @@ function animate(now) {
             if (!other.isBoss) {
               if (Math.random() <= computeDaemonSpreadChance(od, 11.5)) infectWithDaemon(other);
             } else {
-              other.takeDamage(260, ch.position.x, ch.position.z);
+              if (other === hero) damageHeroWithArmorAndShield(hero, 260, ch.position.x, ch.position.z); else other.takeDamage(260, ch.position.x, ch.position.z);
             }
           }
         }
@@ -3014,10 +3244,7 @@ function animate(now) {
           if (dead) {
             showEventBanner('HERO REBOOTING...');
             scheduleWhenActive(() => {
-              const safeRespawn = findSafeSpawnAwayFromEnemies(0, 0, world.colliders, state.characters.filter((c) => c.alive && c.team === 'enemy'));
-              hero.resetPose(safeRespawn.x, safeRespawn.z);
-              grantSpawnShield(SPAWN_SHIELD_DURATION);
-              updateHud();
+              respawnHeroAndRestoreCrew();
             }, 1400);
           }
         }
@@ -3142,6 +3369,7 @@ function animate(now) {
         const vd = Math.hypot(v.position.x - p.mesh.position.x, v.position.z - p.mesh.position.z);
         if (vd < 2.2) {
           remove = true;
+          if (v === state.activeVehicle && state.spawnShieldTimer > 0) { remove = true; break; }
           const wrecked = v.takeDamage(p.damage);
           spawnBurst(p.mesh.position.x, p.mesh.position.y, p.mesh.position.z, 0xf97316, 10, 8);
           if (wrecked) {
@@ -3203,10 +3431,7 @@ function animate(now) {
           } else if (ch === hero && dead) {
             showEventBanner('HERO REBOOTING...');
             scheduleWhenActive(() => {
-              const safeRespawn = findSafeSpawnAwayFromEnemies(0, 0, world.colliders, state.characters.filter((c) => c.alive && c.team === 'enemy'));
-              hero.resetPose(safeRespawn.x, safeRespawn.z);
-              grantSpawnShield(SPAWN_SHIELD_DURATION);
-              updateHud();
+              respawnHeroAndRestoreCrew();
             }, 1400);
           } else if (dead) {
             scheduleWhenActive(() => ch.resetPose(ch.position.x + 2, ch.position.z + 2), 4000);

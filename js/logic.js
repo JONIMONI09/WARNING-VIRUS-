@@ -6,7 +6,7 @@ import {
   PLAYER_RADIUS,
   STAT_UPGRADES,
   WEAPON_TIERS,
-} from './config.js?v=7.3.2';
+} from './config.js?v=7.4.0';
 
 export function xpForLevel(level) {
   const safeLevel = Math.max(1, Math.floor(level));
@@ -121,8 +121,8 @@ export function isNewerVersionManifest(localManifest, remoteManifest) {
   );
 }
 
-export function isSimulationActive({ started = false, upgradeOpen = false, dialogueOpen = false, menuOpen = false } = {}) {
-  return Boolean(started) && !upgradeOpen && !dialogueOpen && !menuOpen;
+export function isSimulationActive({ started = false, upgradeOpen = false, dialogueOpen = false, menuOpen = false, mainMenuOpen = false } = {}) {
+  return Boolean(started) && !upgradeOpen && !dialogueOpen && !menuOpen && !mainMenuOpen;
 }
 
 export function shouldTriggerGroundSlam(peakHeight, threshold = 4.2) {
@@ -167,7 +167,7 @@ export function compareSemver(a, b) {
 export function computeWaveConfig(waveNumber) {
   const wave = Math.max(1, Math.floor(Number(waveNumber) || 1));
   const hasBoss = wave % 3 === 0;
-  const bossCount = hasBoss ? Math.min(3, Math.floor(wave / 3)) : 0;
+  const bossCount = hasBoss ? (wave >= 9 ? 2 : 1) : 0;
   const enemyCount = Math.min(12, 4 + Math.floor((wave - 1) * 1.1));
   const enemyHp = Math.round(90 + (wave - 1) * 28);
   const enemyDamage = Math.round(10 + (wave - 1) * 2.6);
