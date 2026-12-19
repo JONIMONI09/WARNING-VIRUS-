@@ -1,6 +1,6 @@
 {
-  "version": "3.1.0",
+  "version": "3.2.0",
   "channel": "main",
-  "buildTimestamp": "2026-12-19T13:24:00Z",
-  "name": "Solaris Arena 3D — Live Update Resume, Calibrated Weapon Hand Sockets, Tracer Projectiles & PC Controls"
+  "buildTimestamp": "2026-12-19T13:31:00Z",
+  "name": "Solaris Arena 3D \u2014 Browser Save Cache, JSON Export/Import & Graceful Partial Recovery"
 }

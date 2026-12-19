@@ -24,6 +24,14 @@ import { HumanCharacter } from './character.js';
 import { InputController } from './input.js';
 import { sfx } from './audio.js';
 import { UpdateWatcher, reloadWithCacheBust } from './updater.js';
+import {
+  MAX_IMPORT_BYTES,
+  clearBrowserSave,
+  exportSaveAsJsonFile,
+  loadGameFromBrowser,
+  sanitizeAndMigrateSave,
+  saveGameToBrowser,
+} from './storage.js';
 
 const dom = {
   canvas: document.getElementById('scene-canvas'),
@@ -75,6 +83,12 @@ const dom = {
   btnReset: document.getElementById('btn-reset'),
   ciStatusText: document.getElementById('ci-status-text'),
   btnCheckUpdate: document.getElementById('btn-check-update'),
+  btnSaveNow: document.getElementById('btn-save-now'),
+  btnExportSave: document.getElementById('btn-export-save'),
+  btnImportSave: document.getElementById('btn-import-save'),
+  btnDeleteSave: document.getElementById('btn-delete-save'),
+  inputImportFile: document.getElementById('input-import-file'),
+  saveStatusText: document.getElementById('save-status-text'),
   dialogueCard: document.getElementById('dialogue-card'),
   dialogueSpeaker: document.getElementById('dialogue-speaker'),
   dialogueText: document.getElementById('dialogue-text'),
@@ -358,6 +372,7 @@ function grantXpAndShards(xpAmount, shardAmount) {
     showEventBanner(`LEVEL ${state.level}! FULL HEAL + POWER UP`);
   }
   updateHud();
+  scheduleAutoSave();
 }
 
 function updateQuestDisplay() {
@@ -647,6 +662,7 @@ function cycleGraphics() {
   const label = `Graphics: ${GRAPHICS_PRESETS[key].label}`;
   dom.btnGraphics.textContent = label;
   dom.btnMenuGraphics.textContent = label;
+  scheduleAutoSave();
 }
 
 function cycleLighting() {
@@ -655,6 +671,7 @@ function cycleLighting() {
   world.setLightingMode(mode);
   const pretty = mode.charAt(0).toUpperCase() + mode.slice(1);
   dom.btnLighting.textContent = `Sky: ${pretty}`;
+  scheduleAutoSave();
 }
 
 function cycleActiveHero() {
@@ -814,26 +831,91 @@ const input = new InputController(
 // UI bindings
 dom.errorClose.addEventListener('click', hideError);
 const RESUME_KEY = 'solaris_resume_state_v1';
+let autoSaveTimer = null;
+
+function captureCurrentSaveData() {
+  const hero = getHero();
+  return {
+    started: state.started,
+    selectedHeroKey: hero ? hero.spec.id : state.selectedHeroKey,
+    level: state.level,
+    xp: state.xp,
+    shards: state.shards,
+    ultraEnergy: state.ultraEnergy,
+    weaponTier: state.weaponTier,
+    unlockedWeapons: Array.from(state.unlockedWeapons),
+    upgrades: { ...state.upgrades },
+    botsDefeated: state.botsDefeated,
+    crystalsCollected: state.crystalsCollected,
+    questStage: state.questStage,
+    x: hero ? hero.position.x : 0,
+    z: hero ? hero.position.z : 0,
+    lightingMode: world.getLightingMode(),
+    graphicsPreset: world.getGraphicsPreset(),
+  };
+}
+
+function setSaveStatus(message) {
+  if (dom.saveStatusText) {
+    dom.saveStatusText.textContent = message;
+  }
+}
+
+function scheduleAutoSave() {
+  if (autoSaveTimer) window.clearTimeout(autoSaveTimer);
+  autoSaveTimer = window.setTimeout(() => {
+    autoSaveTimer = null;
+    const res = saveGameToBrowser(captureCurrentSaveData());
+    if (res.ok) {
+      setSaveStatus(`Auto-saved at ${new Date(res.savedAt).toLocaleTimeString()}`);
+    } else {
+      setSaveStatus(`Save warning: ${res.error}`);
+    }
+  }, 650);
+}
+
+function applySaveDataToState(data, restoreStarted = false) {
+  if (!data) return;
+  if (restoreStarted && typeof data.started === 'boolean') {
+    state.started = data.started;
+  }
+  state.selectedHeroKey = data.selectedHeroKey === 'xbot' ? 'xbot' : 'soldier';
+  state.level = Math.max(1, Number(data.level) || 1);
+  state.xp = Math.max(0, Number(data.xp) || 0);
+  state.shards = Math.max(0, Number(data.shards) || 0);
+  state.ultraEnergy = Math.max(0, Math.min(100, Number(data.ultraEnergy) || 0));
+  state.weaponTier = Number(data.weaponTier) || 1;
+  state.unlockedWeapons = new Set(Array.isArray(data.unlockedWeapons) ? data.unlockedWeapons : [1]);
+  state.upgrades = { attack: 0, jump: 0, speed: 0, vitality: 0, ...(data.upgrades || {}) };
+  state.botsDefeated = Number(data.botsDefeated) || 0;
+  state.crystalsCollected = Number(data.crystalsCollected) || 0;
+  state.questStage = Number(data.questStage) || 0;
+
+  if (data.lightingMode) {
+    const lIdx = state.lightingCycle.indexOf(data.lightingMode);
+    if (lIdx >= 0) {
+      state.lightingIdx = lIdx;
+      world.setLightingMode(data.lightingMode);
+      const pretty = data.lightingMode.charAt(0).toUpperCase() + data.lightingMode.slice(1);
+      dom.btnLighting.textContent = `Sky: ${pretty}`;
+    }
+  }
+  if (data.graphicsPreset && GRAPHICS_PRESETS[data.graphicsPreset]) {
+    const gIdx = state.graphicsCycle.indexOf(data.graphicsPreset);
+    if (gIdx >= 0) {
+      state.graphicsIdx = gIdx;
+      world.setGraphicsPreset(data.graphicsPreset);
+      const label = `Graphics: ${GRAPHICS_PRESETS[data.graphicsPreset].label}`;
+      dom.btnGraphics.textContent = label;
+      dom.btnMenuGraphics.textContent = label;
+    }
+  }
+}
 
 function saveResumeState() {
+  const payload = captureCurrentSaveData();
+  saveGameToBrowser(payload);
   try {
-    const hero = getHero();
-    const payload = {
-      started: state.started,
-      selectedHeroKey: hero ? hero.spec.id : state.selectedHeroKey,
-      level: state.level,
-      xp: state.xp,
-      shards: state.shards,
-      ultraEnergy: state.ultraEnergy,
-      weaponTier: state.weaponTier,
-      unlockedWeapons: Array.from(state.unlockedWeapons),
-      upgrades: state.upgrades,
-      botsDefeated: state.botsDefeated,
-      crystalsCollected: state.crystalsCollected,
-      questStage: state.questStage,
-      x: hero ? hero.position.x : 0,
-      z: hero ? hero.position.z : 0,
-    };
     window.sessionStorage.setItem(RESUME_KEY, JSON.stringify(payload));
   } catch {
     // Ignore storage quota errors
@@ -860,6 +942,95 @@ if (dom.btnCheckUpdate) {
     updater.forceCheck();
   });
 }
+
+if (dom.btnSaveNow) {
+  dom.btnSaveNow.addEventListener('click', () => {
+    const res = saveGameToBrowser(captureCurrentSaveData());
+    if (res.ok) {
+      setSaveStatus(`Saved manually at ${new Date(res.savedAt).toLocaleTimeString()}`);
+      showEventBanner('GAME SAVED!');
+    } else {
+      showError(`Sorry, something went wrong saving to browser storage: ${res.error}`);
+    }
+  });
+}
+
+if (dom.btnExportSave) {
+  dom.btnExportSave.addEventListener('click', () => {
+    try {
+      const info = exportSaveAsJsonFile(captureCurrentSaveData());
+      setSaveStatus(`Exported ${info.filename} (${info.bytes} B)`);
+      showEventBanner('SAVE EXPORTED AS JSON');
+    } catch (err) {
+      showError(`Sorry, something went wrong exporting your save: ${err.message}`);
+    }
+  });
+}
+
+if (dom.btnImportSave && dom.inputImportFile) {
+  dom.btnImportSave.addEventListener('click', () => {
+    dom.inputImportFile.value = '';
+    dom.inputImportFile.click();
+  });
+
+  dom.inputImportFile.addEventListener('change', async (event) => {
+    const file = event.target.files && event.target.files[0];
+    if (!file) return;
+    if (file.size > MAX_IMPORT_BYTES) {
+      showError('Sorry, something went wrong — this JSON file is too large (max 64 KB). Your current game was kept safe.');
+      return;
+    }
+
+    try {
+      const rawText = await file.text();
+      const result = sanitizeAndMigrateSave(rawText);
+      if (result.status === 'error' || !result.data) {
+        const reason = result.warnings[0] || 'Invalid save file.';
+        showError(`Sorry, something went wrong — not all data could be restored (${reason}). Your current game was kept safe.`);
+        setSaveStatus('Import failed: invalid JSON save');
+        return;
+      }
+
+      applySaveDataToState(result.data, false);
+      const stats = getHeroStats();
+      const hero = getHero();
+      if (hero) {
+        hero.setMaxHp(stats.maxHp, true);
+        hero.equipWeapon(stats.weapon.id);
+        hero.position.set(result.data.x, 0, result.data.z);
+        state.lastTargetPos.copy(hero.position);
+      }
+      saveGameToBrowser(captureCurrentSaveData());
+      renderUpgradeShop();
+      updateHud();
+
+      if (result.status === 'partial') {
+        const note = result.warnings.slice(0, 2).join(' ');
+        showError(`Sorry, something went wrong — not everything could be restored, but most of your progress was recovered. ${note}`);
+        setSaveStatus(`Imported with warnings (${result.warnings.length} adjusted)`);
+      } else {
+        hideError();
+        setSaveStatus(`Imported v${result.sourceVersion || 'current'} save successfully`);
+        showEventBanner('SAVE RESTORED!');
+      }
+    } catch {
+      showError('Sorry, something went wrong — the save file could not be read. Your current game was kept safe.');
+      setSaveStatus('Import failed: file read error');
+    }
+  });
+}
+
+if (dom.btnDeleteSave) {
+  dom.btnDeleteSave.addEventListener('click', () => {
+    clearBrowserSave();
+    setSaveStatus('Browser save cleared');
+    showEventBanner('SAVED DATA CLEARED');
+  });
+}
+
+window.addEventListener('pagehide', () => {
+  saveGameToBrowser(captureCurrentSaveData());
+});
 dom.btnUpdateDismiss.addEventListener('click', () => dom.updateToast.classList.add('hidden'));
 
 dom.menuPickSoldier.addEventListener('click', () => {
@@ -996,22 +1167,35 @@ window.__APP_DEBUG__ = {
 };
 
 async function init() {
-  const resumed = loadAndClearResumeState();
-  if (resumed) {
-    state.started = Boolean(resumed.started);
-    state.selectedHeroKey = resumed.selectedHeroKey === 'xbot' ? 'xbot' : 'soldier';
-    state.level = Math.max(1, Number(resumed.level) || 1);
-    state.xp = Math.max(0, Number(resumed.xp) || 0);
-    state.shards = Math.max(0, Number(resumed.shards) || 0);
-    state.ultraEnergy = Math.max(0, Math.min(100, Number(resumed.ultraEnergy) || 0));
-    state.weaponTier = Number(resumed.weaponTier) || 1;
-    state.unlockedWeapons = new Set(Array.isArray(resumed.unlockedWeapons) ? resumed.unlockedWeapons : [1]);
-    state.upgrades = resumed.upgrades || { attack: 0, jump: 0, speed: 0, vitality: 0 };
-    state.botsDefeated = Number(resumed.botsDefeated) || 0;
-    state.crystalsCollected = Number(resumed.crystalsCollected) || 0;
-    state.questStage = Number(resumed.questStage) || 0;
-    if (state.started) {
-      dom.mainMenu.classList.add('hidden');
+  const rawSession = loadAndClearResumeState();
+  let initialData = null;
+  if (rawSession) {
+    const parsedSession = sanitizeAndMigrateSave(rawSession);
+    if (parsedSession.data) {
+      initialData = parsedSession.data;
+      applySaveDataToState(initialData, true);
+      if (state.started) {
+        dom.mainMenu.classList.add('hidden');
+      }
+      if (parsedSession.status === 'partial') {
+        showError('Sorry, something went wrong — not everything could be restored after reloading, but most of your progress was recovered.');
+      }
+    }
+  } else {
+    const saved = loadGameFromBrowser();
+    if (saved.status === 'ok' && saved.data) {
+      initialData = saved.data;
+      applySaveDataToState(initialData, false);
+      setSaveStatus(`Loaded save (Lv.${initialData.level} · ${initialData.shards} Shards)`);
+    } else if (saved.status === 'partial' && saved.data) {
+      initialData = saved.data;
+      applySaveDataToState(initialData, false);
+      const hint = saved.warnings[0] || 'Some fields were reset.';
+      showError(`Sorry, something went wrong — not everything could be restored from your browser save, but most of your progress was recovered. ${hint}`);
+      setSaveStatus(`Recovered save with warnings (${saved.warnings.length})`);
+    } else if (saved.status === 'error') {
+      showError('Sorry, something went wrong — your previous browser save could not be read. Starting fresh.');
+      setSaveStatus('Previous save corrupted; starting fresh');
     }
   }
 
@@ -1024,8 +1208,8 @@ async function init() {
       isPlayer: true,
       maxHp: startStats.maxHp,
       weaponId: startStats.weapon.id,
-      x: resumed && Number.isFinite(resumed.x) ? resumed.x : 0,
-      z: resumed && Number.isFinite(resumed.z) ? resumed.z : 0,
+      x: initialData && Number.isFinite(initialData.x) ? initialData.x : 0,
+      z: initialData && Number.isFinite(initialData.z) ? initialData.z : 0,
     });
     scene.add(hero.root);
     state.characters.push(hero);

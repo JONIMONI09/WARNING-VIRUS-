@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { APP_VERSION, REPO_SLUG } from '../js/config.js';
 import { isProjectileBlockedByWorld } from '../js/logic.js';
+import { CURRENT_SAVE_SCHEMA_VERSION, sanitizeAndMigrateSave } from '../js/storage.js';
 import {
   applyXpGain,
   canUnitDamage,
@@ -131,4 +132,85 @@ test('isProjectileBlockedByWorld stops shots at arena walls and pillars', () => 
   assert.equal(isProjectileBlockedByWorld(10.5, 0.2, cols, 72), true);
   assert.equal(isProjectileBlockedByWorld(71.8, 0, cols, 72), true);
   assert.equal(isProjectileBlockedByWorld(0, -71.8, cols, 72), true);
+});
+
+test('sanitizeAndMigrateSave restores a valid v1 save envelope cleanly', () => {
+  const res = sanitizeAndMigrateSave(JSON.stringify({
+    app: 'solaris-arena-3d',
+    saveSchemaVersion: CURRENT_SAVE_SCHEMA_VERSION,
+    appVersion: '3.2.0',
+    data: {
+      selectedHeroKey: 'xbot',
+      level: 5,
+      xp: 42,
+      shards: 250,
+      ultraEnergy: 80,
+      weaponTier: 3,
+      unlockedWeapons: [1, 2, 3],
+      upgrades: { attack: 2, jump: 1, speed: 1, vitality: 2 },
+      botsDefeated: 9,
+      crystalsCollected: 7,
+      questStage: 2,
+      x: 12.5,
+      z: -8.25,
+      lightingMode: 'sunset',
+      graphicsPreset: 'high',
+    },
+  }));
+  assert.equal(res.status, 'ok');
+  assert.equal(res.warnings.length, 0);
+  assert.equal(res.data.level, 5);
+  assert.equal(res.data.weaponTier, 3);
+  assert.equal(res.data.lightingMode, 'sunset');
+});
+
+test('sanitizeAndMigrateSave rejects corrupted JSON without throwing', () => {
+  const res = sanitizeAndMigrateSave('{not valid json!!!');
+  assert.equal(res.status, 'error');
+  assert.equal(res.data, null);
+  assert.ok(res.warnings.length > 0);
+});
+
+test('sanitizeAndMigrateSave migrates older/legacy flat save and reports warnings', () => {
+  const res = sanitizeAndMigrateSave(JSON.stringify({
+    level: 4,
+    shards: 180,
+    unlockedWeapons: [1, 2],
+    weaponTier: 2,
+  }));
+  assert.equal(res.status, 'partial');
+  assert.equal(res.data.level, 4);
+  assert.equal(res.data.shards, 180);
+  assert.equal(res.data.weaponTier, 2);
+  assert.ok(res.warnings.length >= 1);
+});
+
+test('sanitizeAndMigrateSave partially recovers valid fields and clamps bad values', () => {
+  const res = sanitizeAndMigrateSave(JSON.stringify({
+    app: 'solaris-arena-3d',
+    saveSchemaVersion: 99,
+    appVersion: '9.0.0',
+    data: {
+      selectedHeroKey: 'unknown_hero',
+      level: 7,
+      shards: 'broken_number',
+      ultraEnergy: 999,
+      unlockedWeapons: [1, 3, 'laser_cat'],
+      weaponTier: 3,
+      upgrades: { attack: 3, jump: 'bad' },
+      x: 500,
+      z: -10,
+      lightingMode: 'disco',
+    },
+  }));
+  assert.equal(res.status, 'partial');
+  assert.equal(res.data.level, 7);
+  assert.equal(res.data.ultraEnergy, 100);
+  assert.deepEqual(res.data.unlockedWeapons, [1, 3]);
+  assert.equal(res.data.upgrades.attack, 3);
+  assert.equal(res.data.x, 70);
+  assert.equal(res.data.z, -10);
+  assert.equal(res.data.selectedHeroKey, 'soldier');
+  assert.equal(res.data.lightingMode, 'day');
+  assert.ok(res.warnings.length >= 4);
 });

@@ -130,6 +130,18 @@
       </div>
 
       <div class="drawer-section">
+        <div class="drawer-label">Save Data &amp; Backup</div>
+        <div class="btn-row wrap">
+          <button id="btn-save-now" type="button" class="chip-btn good">Save Now</button>
+          <button id="btn-export-save" type="button" class="chip-btn">Export JSON</button>
+          <button id="btn-import-save" type="button" class="chip-btn">Import JSON</button>
+          <button id="btn-delete-save" type="button" class="chip-btn danger">Clear Save</button>
+        </div>
+        <input id="input-import-file" type="file" accept=".json,application/json" class="hidden" aria-label="Import save JSON file">
+        <p class="hint-text" id="save-status-text">Auto-save enabled (browser storage)</p>
+      </div>
+
+      <div class="drawer-section">
         <div class="drawer-label">Build &amp; CI Status</div>
         <p class="hint-text" id="ci-status-text">Checking latest CI run...</p>
         <div class="btn-row ci-actions">
