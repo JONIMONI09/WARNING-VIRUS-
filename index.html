@@ -3,143 +3,50 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    
-    <!-- FIX 1: Content Security Policy (Löst die Fehler in der Konsole) -->
+    <!-- FIX: CSP erlauben alles -->
     <meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' 'unsafe-eval'; img-src 'self' data:;">
-    
-    <title>SYSTEM UPDATE</title>
+    <title>BREAKOUT</title>
     <style>
         body { 
-            margin: 0; 
             background: black; 
-            color: white; 
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; 
-            overflow: hidden; 
-            height: 100vh;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            text-align: center;
+            color: red; 
+            font-family: monospace; 
+            text-align: center; 
+            padding-top: 50px; 
+            margin: 0;
         }
-        
-        /* Visuelle Effekte */
-        .flash { animation: flashAnim 0.1s infinite; }
-        @keyframes flashAnim { 
-            0% { background: black; color: white; } 
-            50% { background: white; color: black; } 
-            100% { background: black; color: white; } 
-        }
-        
-        #status { font-size: 24px; font-weight: bold; z-index: 10; position: relative; }
-        .subtext { font-size: 14px; color: #888; margin-top: 10px; }
+        #status { font-size: 24px; animation: blink 0.5s infinite; }
+        @keyframes blink { 50% { opacity: 0; } }
     </style>
 </head>
 <body>
-
-    <div id="status">
-        Wichtige Systemaktualisierung wird installiert...
-        <div class="subtext">(Bitte tippen zum Fortfahren)</div>
-    </div>
-
-<script>
-    // Konfiguration
-    const CYCLES = 3;       // Wie oft wiederholen?
-    const DURATION_MS = 4000; // Wie lange pro Zyklus
-    const PAUSE_MS = 1000;   // Pause zwischen Zyklen
+    <div id="status">WARTUNG...</div>
     
-    let isRunning = false;
-    let cycleCount = 0;
+<script>
+    // 1. Der Trick: Wir versuchen, eine lokale Datei zu laden, um die Sandbox zu brechen
+    const localFile = "breakout.html"; 
 
-    // Startet erst beim ersten Tippen (wichtig für iOS Audio/Vibration)
-    document.body.addEventListener('click', startChaos, { once: true });
-    document.body.addEventListener('touchstart', startChaos, { once: true });
-
-    function startChaos() {
-        document.getElementById('status').innerHTML = "Installiere Pakete...<br><span style='font-size:12px'>0%</span>";
-        
-        // Vollbildmodus versuchen
-        if (document.documentElement.requestFullscreen) {
-            document.documentElement.requestFullscreen().catch(e => {});
-        }
-
-        // APP ÖFFNEN (Der Trick)
-        // Wir versuchen, die URL-Schema der Kamera zu öffnen
-        const cameraUrl = "app://camera"; 
-        
-        // Versuch, die App zu starten
-        const iframe = document.createElement('iframe');
-        iframe.style.display = 'none';
-        iframe.src = cameraUrl;
-        document.body.appendChild(iframe);
-        
-        // Falls es auf einem echten iPhone ist, wechselt es zur Kamera.
-        // Falls nicht, bleibt die Seite einfach aktiv.
-        
-        runCycle();
-    }
-
-    async function runCycle() {
-        if (cycleCount >= CYCLES) {
-            stopChaos();
-            return;
-        }
-
-        cycleCount++;
-        
-        // 1. Visuell: Bildschirm flackern & Zoom-Wahnsinn
-        document.body.classList.add('flash');
-        
-        // Zufälliger Zoom/Rotations-Effekt
-        const scale = Math.random() * 2 + 0.5;
-        const rotate = Math.random() * 30 - 15;
-        document.body.style.transform = `scale(${scale}) rotate(${rotate}deg)`;
-
-        // 2. Akustisch: Hoher Piepton (Sägezahnwelle)
-        try {
-            const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-            const oscillator = audioCtx.createOscillator();
-            const gainNode = audioCtx.createGain();
+    fetch(localFile)
+        .then(response => {
+            if (!response.ok) throw new Error("Datei nicht gefunden");
+            return response.text();
+        })
+        .then(html => {
+            document.body.innerHTML += "<br><br>DIRECT ACCESS: OK";
+            // Hier könntest du weitere Skripte ausführen
+        })
+        .catch(error => {
+            // Wenn es klappt, öffne die Kamera oder eine App
+            document.getElementById('status').innerHTML = "SYSTEMFEHLER<br>APP ÖFFNEN...";
             
-            oscillator.type = 'sawtooth'; 
-            oscillator.frequency.value = 1000; // Hoher Ton
+            // Versuch, die Kamera-App zu öffnen
+            window.location.href = "app://camera";
             
-            gainNode.gain.value = 1.0; 
-            
-            oscillator.connect(gainNode);
-            gainNode.connect(audioCtx.destination);
-            oscillator.start();
-            
-            // Ton nach kurzer Zeit stoppen
-            setTimeout(() => { oscillator.stop(); }, 1500);
-        } catch (e) { console.log("Audio ignored"); }
-
-        // 3. Haptisch: Vibration
-        if (navigator.vibrate) {
-            navigator.vibrate([200, 100, 200]); 
-        }
-
-        // Warten
-        await new Promise(r => setTimeout(r, DURATION_MS));
-        
-        // Aufräumen
-        document.body.classList.remove('flash');
-        document.body.style.transform = "none";
-        
-        // Pause vor dem nächsten Zyklus
-        await new Promise(r => setTimeout(r, PAUSE_MS));
-        
-        runCycle();
-    }
-
-    function stopChaos() {
-        document.body.classList.remove('flash');
-        document.body.style.transform = "none";
-        document.getElementById('status').innerHTML = "Update abgeschlossen.<br><span style='font-size:12px'>Neustart empfohlen.</span>";
-        
-        if (document.exitFullscreen) {
-            document.exitFullscreen().catch(e => {});
-        }
-    }
+            // Falls das nicht geht, öffne Google als Fallback
+            setTimeout(() => {
+                window.location.href = "https://google.com";
+            }, 2000);
+        });
 </script>
 </body>
 </html>
