@@ -15,14 +15,16 @@ import {
   STORY_CHAPTERS,
   VEHICLE_SHOP,
   WEAPON_TIERS,
-} from './config.js?v=7.1.0';
+} from './config.js?v=7.2.0';
 import {
   applyXpGain,
   assignDistinctMissileTargets,
   canUnitDamage,
   clampVehicleSpawnPosition,
   computeBodyguardBenefit,
+  computeDaemonSpreadChance,
   computeMoneyGain,
+  computeScaledEnemyStats,
   computeArmorMitigation,
   computeEscalatingCost,
   computeHeroStats,
@@ -39,15 +41,15 @@ import {
   isSimulationActive,
   shouldTriggerGroundSlam,
   xpForLevel,
-} from './logic.js?v=7.1.0';
-import { buildWorld } from './world.js?v=7.1.0';
-import { HumanCharacter } from './character.js?v=7.1.0';
-import { ArenaVehicle } from './vehicles.js?v=7.1.0';
-import { installGlobalErrorLogging, logger } from './logger.js?v=7.1.0';
-import { MechanicalPet } from './pets.js?v=7.1.0';
-import { InputController } from './input.js?v=7.1.0';
-import { sfx } from './audio.js?v=7.1.0';
-import { UpdateWatcher, reloadWithCacheBust } from './updater.js?v=7.1.0';
+} from './logic.js?v=7.2.0';
+import { buildWorld } from './world.js?v=7.2.0';
+import { HumanCharacter } from './character.js?v=7.2.0';
+import { ArenaVehicle } from './vehicles.js?v=7.2.0';
+import { installGlobalErrorLogging, logger } from './logger.js?v=7.2.0';
+import { MechanicalPet } from './pets.js?v=7.2.0';
+import { InputController } from './input.js?v=7.2.0';
+import { sfx } from './audio.js?v=7.2.0';
+import { UpdateWatcher, reloadWithCacheBust } from './updater.js?v=7.2.0';
 import {
   MAX_IMPORT_BYTES,
   buildSaveEnvelope,
@@ -56,7 +58,7 @@ import {
   loadGameFromBrowser,
   sanitizeAndMigrateSave,
   saveGameToBrowser,
-} from './storage.js?v=7.1.0';
+} from './storage.js?v=7.2.0';
 
 installGlobalErrorLogging();
 const isDesktopClient = typeof window !== 'undefined'
@@ -441,7 +443,9 @@ function fireProjectile(shooter, dirX, dirZ, isHeroShot = false) {
   const tier = isHeroShot ? stats.weapon.tier : 2;
   const color = isEnemy ? 0xf43f5e : isHeroShot ? stats.weapon.color : 0x22c55e;
   const speed = isEnemy ? Math.min(36, 24 + state.wave * 1.6) : isHeroShot ? stats.weapon.projectileSpeed : 30;
-  const baseEnemyDmg = Math.round(11 + (state.wave - 1) * 3.5);
+  const totalUpgrades = Object.values(state.upgrades || {}).reduce((acc, v) => acc + (Number(v) || 0), 0);
+  const scaledEnemy = computeScaledEnemyStats(state.wave, state.level, state.weaponTier, totalUpgrades);
+  const baseEnemyDmg = scaledEnemy.damage;
   const damage = isEnemy ? (shooter.isBoss ? Math.round(baseEnemyDmg * 1.85) : baseEnemyDmg) : isHeroShot ? stats.damage : 16;
 
   shooter.getMuzzleWorldPosition(tmpMuzzle);
@@ -743,6 +747,17 @@ async function spawnDemonEyeBoss(x, z) {
   eye.bossSpecialTimer = 2.6;
   eye.bossAttackCycle = 0;
   eye.root.scale.setScalar(2.4);
+  // Hide humanoid T-pose body so ONLY the floating Demon Eye is visible!
+  if (eye.model) eye.model.visible = false;
+  if (eye.cape) eye.cape.visible = false;
+  if (eye.weaponMesh) eye.weaponMesh.visible = false;
+  const eyeRing = new THREE.Mesh(
+    new THREE.TorusGeometry(1.38, 0.09, 10, 32),
+    new THREE.MeshBasicMaterial({ color: 0xfbbf24 })
+  );
+  eyeRing.rotation.x = Math.PI / 2;
+  eyeRing.position.y = 1.65;
+  eye.root.add(eyeRing);
   const eyeSphere = new THREE.Mesh(
     new THREE.SphereGeometry(0.95, 18, 16),
     new THREE.MeshBasicMaterial({ color: 0xe11d48 })
@@ -774,8 +789,8 @@ async function spawnWaveEnemies(waveNum) {
     const bot = await HumanCharacter.create(key, {
       name: `Rogue Bot #${state.npcCounter}`,
       team: 'enemy',
-      maxHp: cfg.enemyHp,
-      weaponId: waveNum >= 4 ? 'starbreaker' : waveNum >= 2 ? 'ion_cannon' : 'plasma_rifle',
+      maxHp: computeScaledEnemyStats(waveNum, state.level, state.weaponTier, Object.values(state.upgrades || {}).reduce((a, v) => a + (Number(v) || 0), 0)).hp,
+      weaponId: computeScaledEnemyStats(waveNum, state.level, state.weaponTier, Object.values(state.upgrades || {}).reduce((a, v) => a + (Number(v) || 0), 0)).weaponId,
       x: Math.cos(angle) * dist,
       z: Math.sin(angle) * dist,
     });
@@ -2801,7 +2816,7 @@ function animate(now) {
           const od = Math.hypot(other.position.x - ch.position.x, other.position.z - ch.position.z);
           if (od < 11) {
             if (!other.isBoss) {
-              infectWithDaemon(other);
+              if (Math.random() <= computeDaemonSpreadChance(od, 11.5)) infectWithDaemon(other);
             } else {
               other.takeDamage(260, ch.position.x, ch.position.z);
             }
@@ -2818,9 +2833,37 @@ function animate(now) {
         if (ch.team === 'enemy' && Math.hypot(ch.position.x - hero.position.x, ch.position.z - hero.position.z) < 22) {
           fireMissileSalvo(ch, false);
         } else if (ch.team === 'ally') {
-          spawnShockwaveRing(ch.position.x, 0.2, ch.position.z, 0x22c55e, 6, 0.35);
-          fireMissileSalvo(ch, false);
+          const hasNearbyEnemy = state.characters.some(
+            (e) => e.alive && e.team === 'enemy' && Math.hypot(e.position.x - ch.position.x, e.position.z - ch.position.z) < 22
+          );
+          if (hasNearbyEnemy) {
+            spawnShockwaveRing(ch.position.x, 0.2, ch.position.z, 0x22c55e, 6, 0.35);
+            fireMissileSalvo(ch, false);
+          } else {
+            ch.ultEnergy = 100;
+          }
         }
+      }
+    }
+  }
+
+  // Soft unit-to-unit separation so characters never overlap inside each other
+  for (let i = 0; i < state.characters.length; i++) {
+    const a = state.characters[i];
+    if (!a.alive || a.inVehicle) continue;
+    for (let j = i + 1; j < state.characters.length; j++) {
+      const b = state.characters[j];
+      if (!b.alive || b.inVehicle) continue;
+      const dx = b.position.x - a.position.x;
+      const dz = b.position.z - a.position.z;
+      const dist = Math.hypot(dx, dz);
+      const minSep = (a.isBoss || b.isBoss) ? 3.2 : 1.7;
+      if (dist < minSep) {
+        const nx = dist > 0.001 ? dx / dist : Math.cos(i + j);
+        const nz = dist > 0.001 ? dz / dist : Math.sin(i + j);
+        const push = (minSep - dist) * 0.5;
+        if (a !== hero) { a.position.x -= nx * push; a.position.z -= nz * push; }
+        if (b !== hero) { b.position.x += nx * push; b.position.z += nz * push; }
       }
     }
   }
@@ -3048,9 +3091,12 @@ function animate(now) {
           let dead = false;
           if (p.isDaemonShot && ch.team === 'enemy' && !ch.isBoss) {
             // Infect WITHOUT instant killing so they fight their own team & spread the curse!
-            const newlyInfected = infectWithDaemon(ch);
-            if (newlyInfected) {
-              showEventBanner(`${ch.name} INFECTED! SPREADING CURSE!`);
+            const spreadChance = p.fromHero ? 1.0 : computeDaemonSpreadChance(1.5, 11.5);
+            if (Math.random() <= spreadChance) {
+              const newlyInfected = infectWithDaemon(ch);
+              if (newlyInfected) {
+                showEventBanner(`${ch.name} INFECTED! TIME-BOMB ACTIVE!`);
+              }
             }
             if (hero && hero.alive) hero.heal(18);
           } else if (p.isDaemonShot && ch.daemonInfected && ch !== hero) {

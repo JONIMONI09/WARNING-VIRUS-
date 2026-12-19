@@ -6,7 +6,7 @@ import {
   PLAYER_RADIUS,
   STAT_UPGRADES,
   WEAPON_TIERS,
-} from './config.js?v=7.1.0';
+} from './config.js?v=7.2.0';
 
 export function xpForLevel(level) {
   const safeLevel = Math.max(1, Math.floor(level));
@@ -357,4 +357,46 @@ export function findSafeSpawnAwayFromEnemies(preferredX, preferredZ, colliders =
     }
   }
   return best;
+}
+
+export function computeDaemonSpreadChance(distance, maxRadius = 11.5) {
+  const d = Math.max(0, Number(distance) || 0);
+  if (d >= maxRadius) return 0;
+  const closeness = 1 - d / maxRadius;
+  // Variable spread chance between 28% at the edge and 88% up close
+  return Math.max(0.28, Math.min(0.88, 0.28 + closeness * 0.6));
+}
+
+export function computeScaledEnemyStats(wave = 1, heroLevel = 1, weaponTier = 1, upgradeTotal = 0) {
+  const w = Math.max(1, Number(wave) || 1);
+  const power = Math.max(0, (Number(heroLevel) || 1) - 1) * 0.14
+    + Math.max(0, (Number(weaponTier) || 1) - 1) * 0.18
+    + Math.max(0, Number(upgradeTotal) || 0) * 0.04;
+  const hpMult = 1 + power * 0.85;
+  const dmgMult = 1 + power * 0.65;
+  const chosenWeapon = weaponTier >= 5 || w >= 6 ? 'void_sovereign'
+    : weaponTier >= 4 || w >= 4 ? 'starbreaker'
+    : weaponTier >= 3 || w >= 2 ? 'ion_cannon'
+    : 'plasma_rifle';
+  return {
+    hp: Math.round((95 + (w - 1) * 32) * hpMult),
+    damage: Math.round((11 + (w - 1) * 3.2) * dmgMult),
+    weaponId: chosenWeapon,
+    powerMultiplier: Number((1 + power).toFixed(2)),
+  };
+}
+
+export function separateCharacterPair(a, b, minDist = 1.65) {
+  const dx = b.x - a.x;
+  const dz = b.z - a.z;
+  const dist = Math.hypot(dx, dz);
+  if (dist >= minDist) return false;
+  const nx = dist > 0.0001 ? dx / dist : 1;
+  const nz = dist > 0.0001 ? dz / dist : 0;
+  const push = (minDist - dist) * 0.5;
+  a.x -= nx * push;
+  a.z -= nz * push;
+  b.x += nx * push;
+  b.z += nz * push;
+  return true;
 }

@@ -19,6 +19,9 @@ import {
   clampVehicleSpawnPosition,
   assignDistinctMissileTargets,
   computeBodyguardBenefit,
+  computeDaemonSpreadChance,
+  computeScaledEnemyStats,
+  separateCharacterPair,
   computeMoneyGain,
   computeVehicleRamOutcome,
   canPurchaseUpgradeLevel,
@@ -444,4 +447,21 @@ test('v7.0.0 persists ownedVehicles and enforces 200k Demon Eye weapon lock & 25
 
   const worldText = readFileSync(new URL('../js/world.js', import.meta.url), 'utf8');
   assert.ok(worldText.includes('25000000000'), 'Towers must have 25 billion HP');
+});
+
+test('v7.2.0 daemon spread chance, enemy power scaling & unit separation', () => {
+  const close = computeDaemonSpreadChance(1, 11.5);
+  const far = computeDaemonSpreadChance(10, 11.5);
+  assert.ok(close > far && close <= 0.88 && far >= 0.28);
+  assert.equal(computeDaemonSpreadChance(15, 11.5), 0);
+
+  const weak = computeScaledEnemyStats(1, 1, 1, 0);
+  const strong = computeScaledEnemyStats(4, 8, 5, 20);
+  assert.ok(strong.hp > weak.hp && strong.damage > weak.damage);
+  assert.equal(strong.weaponId, 'void_sovereign');
+
+  const a = { x: 0, z: 0 };
+  const b = { x: 0.4, z: 0 };
+  assert.equal(separateCharacterPair(a, b, 1.65), true);
+  assert.ok(Math.hypot(b.x - a.x, b.z - a.z) >= 1.64);
 });

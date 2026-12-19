@@ -1,5 +1,14 @@
 # Solaris Arena 3D — Project TODO & Audit
 
+## Completed (v7.2.0)
+
+- [x] Hide underlying humanoid **T-pose** mesh on **`DEMON EYE`** boss — now displays only the giant glowing floating eye sphere + golden ring
+- [x] Add **Unit-to-Unit Soft Separation** (`separateCharacterPair` / pairwise push pass) so heroes, allies, bodyguards, and enemies never walk inside each other
+- [x] Restrict **Ally / Bodyguard Ults** to fire **only when enemies are within 22 m**
+- [x] Add **Variable Daemon Spread Probability** (`computeDaemonSpreadChance`) on both shots and **guaranteed time-bomb explosions**
+- [x] Add **Dynamic Enemy Power Scaling** (`computeScaledEnemyStats`): enemy HP, damage, and weapon tiers scale directly with player level, weapon tier, and upgrade power
+- [x] Stamp all 22 internal ES module imports and `index.html` with `?v=7.2.0`
+
 ## Completed (v7.1.0)
 
 - [x] Fix **`Daemon Soulreaper`** so hits **infect & convert regular enemies WITHOUT instant-killing them** (`infectWithDaemon`) — they fight former allies, spread the curse on hit, get drained for HP without dying early, and trigger a **12.5m Super Explosion** that chain-infects nearby bots
