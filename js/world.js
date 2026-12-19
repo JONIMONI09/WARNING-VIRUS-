@@ -1,11 +1,11 @@
 import * as THREE from '../vendor/three/three.module.js';
-import { ARENA_HALF_SIZE, GRAPHICS_PRESETS, MAP_CATALOG, MAX_ACTIVE_CRYSTALS } from './config.js?v=7.3.0';
+import { ARENA_HALF_SIZE, GRAPHICS_PRESETS, MAP_CATALOG, MAX_ACTIVE_CRYSTALS } from './config.js?v=7.3.1';
 import {
   createPillarTexture,
   createPlazaGroundTexture,
   createSkyDomeTexture,
   createTowerFacadeTexture,
-} from './textures.js?v=7.3.0';
+} from './textures.js?v=7.3.1';
 
 export function buildWorld(scene, camera, renderer) {
   const worldGroup = new THREE.Group();

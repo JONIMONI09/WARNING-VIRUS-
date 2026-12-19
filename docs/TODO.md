@@ -103,3 +103,12 @@
 - [ ] Add 2D `<canvas>` minimap showing allies, bots, boss, vehicles, medkits, and towers
 - [ ] Add turret AI auto-fire for parked owned vehicles with crew assigned
 - [ ] Add dedicated melee slash arc trail mesh for Pulse Blade and Starbreaker Hammer
+
+## v7.3.1 — TDZ Boot Crash Fix & Deep Static Bug Audit
+- [x] Fix fatal `ReferenceError: can't access lexical declaration 'dom' before initialization` (`js/main.js:70`) by moving desktop pointer-lock listeners below `dom` and `state` declarations
+- [x] Prevent `HumanCharacter.dispose()` from disposing shared GLTF `geometry` and `m.map` textures across cloned bots and hero
+- [x] Remove & dispose final wave-ending enemy corpses cleanly in `handleEnemyDefeated()` and decrement `state.activeIndex` when `deadIdx < state.activeIndex`
+- [x] Snapshot `state.characters` (`[...state.characters]`) inside Ultra Blast AoE loop so enemy removal never skips targets
+- [x] Dispose destroyed enemy projectile geometries/materials on Ground Slam and initialize `_spawningCheck: false` on `state`
+- [x] Update stale Demon Eye unlock banner from `(200K)` to `(500K)` to match `Daemon Soulreaper` cost
+- [x] Add automated regression tests for top-level TDZ checks, `dom.*`/HTML ID integrity, safe GLTF disposal, `activeIndex` splicing, and banner consistency

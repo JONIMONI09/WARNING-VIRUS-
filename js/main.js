@@ -15,7 +15,7 @@ import {
   STORY_CHAPTERS,
   VEHICLE_SHOP,
   WEAPON_TIERS,
-} from './config.js?v=7.3.0';
+} from './config.js?v=7.3.1';
 import {
   applyXpGain,
   assignDistinctMissileTargets,
@@ -41,15 +41,15 @@ import {
   isSimulationActive,
   shouldTriggerGroundSlam,
   xpForLevel,
-} from './logic.js?v=7.3.0';
-import { buildWorld } from './world.js?v=7.3.0';
-import { HumanCharacter } from './character.js?v=7.3.0';
-import { ArenaVehicle } from './vehicles.js?v=7.3.0';
-import { installGlobalErrorLogging, logger } from './logger.js?v=7.3.0';
-import { MechanicalPet } from './pets.js?v=7.3.0';
-import { InputController } from './input.js?v=7.3.0';
-import { sfx } from './audio.js?v=7.3.0';
-import { UpdateWatcher, reloadWithCacheBust } from './updater.js?v=7.3.0';
+} from './logic.js?v=7.3.1';
+import { buildWorld } from './world.js?v=7.3.1';
+import { HumanCharacter } from './character.js?v=7.3.1';
+import { ArenaVehicle } from './vehicles.js?v=7.3.1';
+import { installGlobalErrorLogging, logger } from './logger.js?v=7.3.1';
+import { MechanicalPet } from './pets.js?v=7.3.1';
+import { InputController } from './input.js?v=7.3.1';
+import { sfx } from './audio.js?v=7.3.1';
+import { UpdateWatcher, reloadWithCacheBust } from './updater.js?v=7.3.1';
 import {
   MAX_IMPORT_BYTES,
   buildSaveEnvelope,
@@ -58,7 +58,7 @@ import {
   loadGameFromBrowser,
   sanitizeAndMigrateSave,
   saveGameToBrowser,
-} from './storage.js?v=7.3.0';
+} from './storage.js?v=7.3.1';
 
 installGlobalErrorLogging();
 const isDesktopClient = typeof window !== 'undefined'
@@ -67,14 +67,6 @@ const isDesktopClient = typeof window !== 'undefined'
   && (navigator.maxTouchPoints || 0) === 0;
 if (typeof document !== 'undefined' && isDesktopClient) {
   document.body.classList.add('is-desktop');
-  dom.canvas.addEventListener('click', () => {
-    if (state.started && document.pointerLockElement !== dom.canvas && dom.upgradeDrawer.classList.contains('hidden') && dom.drawer.classList.contains('hidden') && dom.mainMenu.classList.contains('hidden')) {
-      try { dom.canvas.requestPointerLock(); } catch { /* ignore */ }
-    }
-  });
-  document.addEventListener('pointerlockchange', () => {
-    logger.debug('Input', document.pointerLockElement === dom.canvas ? 'Mouse pointer locked' : 'Mouse pointer released (Esc)');
-  });
 }
 logger.info('Boot', `Starting Solaris Arena v${APP_VERSION}`, { isDesktopClient });
 
@@ -283,7 +275,19 @@ const state = {
   lightingIdx: 0,
   graphicsCycle: ['low', 'balanced', 'high'],
   graphicsIdx: 1,
+  _spawningCheck: false,
 };
+
+if (typeof document !== 'undefined' && isDesktopClient && dom.canvas) {
+  dom.canvas.addEventListener('click', () => {
+    if (state.started && document.pointerLockElement !== dom.canvas && dom.upgradeDrawer.classList.contains('hidden') && dom.drawer.classList.contains('hidden') && dom.mainMenu.classList.contains('hidden')) {
+      try { dom.canvas.requestPointerLock(); } catch { /* ignore */ }
+    }
+  });
+  document.addEventListener('pointerlockchange', () => {
+    logger.debug('Input', document.pointerLockElement === dom.canvas ? 'Mouse pointer locked' : 'Mouse pointer released (Esc)');
+  });
+}
 
 const camForward = new THREE.Vector3();
 const camRight = new THREE.Vector3();
@@ -1361,7 +1365,7 @@ function triggerUltraAttack() {
   spawnShockwaveRing(hero.position.x, 0.55, hero.position.z, 0x38bdf8, radius * 0.9, 0.5);
   spawnBurst(hero.position.x, 1.4, hero.position.z, 0xfbbf24, 34, 18);
 
-  for (const ch of state.characters) {
+  for (const ch of [...state.characters]) {
     if (!ch.alive || ch.team !== 'enemy') continue;
     const dist = Math.hypot(
       ch.position.x - hero.position.x,
@@ -1393,7 +1397,7 @@ function handleEnemyDefeated(enemy) {
   if (enemy.isDemonEye) {
     state.demonEyeDefeated = true;
     grantXpAndShards(1200, 15000);
-    showEventBanner('DEMON EYE DEFEATED! DAEMON WEAPON UNLOCKED (200K)!');
+    showEventBanner('DEMON EYE DEFEATED! DAEMON WEAPON UNLOCKED (500K)!');
     scheduleAutoSave();
   }
   state.ultraEnergy = Math.min(100, state.ultraEnergy + 22);
@@ -1401,6 +1405,15 @@ function handleEnemyDefeated(enemy) {
   spawnShockwaveRing(enemy.position.x, 0.14, enemy.position.z, 0xf43f5e, 6, 0.4);
   grantXpAndShards(55, 35);
   updateQuestDisplay();
+
+  // Always cleanly remove & dispose dead enemy (including final enemy of wave) and keep activeIndex valid!
+  const deadIdx = state.characters.indexOf(enemy);
+  if (deadIdx >= 0 && deadIdx !== state.activeIndex && !enemy.isPlayer && !enemy.isBodyguard) {
+    scene.remove(enemy.root);
+    if (enemy.dispose) enemy.dispose();
+    state.characters.splice(deadIdx, 1);
+    if (deadIdx < state.activeIndex) state.activeIndex -= 1;
+  }
 
   state.waveKills += 1;
   const waveCfg = computeWaveConfig(state.wave);
@@ -1413,13 +1426,6 @@ function handleEnemyDefeated(enemy) {
     showEventBanner(`WAVE ${state.wave} START!`);
     spawnWaveEnemies(state.wave);
   } else {
-    // Cleanly remove & dispose dead enemy so state.characters never piles up & lags!
-    const deadIdx = state.characters.indexOf(enemy);
-    if (deadIdx >= 0 && !enemy.isPlayer && !enemy.isBodyguard) {
-      scene.remove(enemy.root);
-      if (enemy.dispose) enemy.dispose();
-      state.characters.splice(deadIdx, 1);
-    }
     window.setTimeout(() => {
       if (countByTeam('enemy') < Math.min(MAX_ENEMIES, computeWaveConfig(state.wave).enemyCount)) {
         spawnRogueBot().catch(() => {});
@@ -2722,6 +2728,12 @@ function animate(now) {
         if (proj.team !== 'enemy') continue;
         if (Math.hypot(proj.mesh.position.x - hero.position.x, proj.mesh.position.z - hero.position.z) < 9.0) {
           scene.remove(proj.mesh);
+          proj.mesh.traverse((obj) => {
+            if (obj.isMesh) {
+              if (obj.geometry) obj.geometry.dispose();
+              if (obj.material) obj.material.dispose();
+            }
+          });
           state.projectiles.splice(pi, 1);
         }
       }

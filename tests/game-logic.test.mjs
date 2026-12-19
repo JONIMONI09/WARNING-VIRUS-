@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { APP_VERSION, ARENA_HALF_SIZE, MAX_ENEMIES, MAX_SQUAD_ALLIES, MISSILE_SHELLS, REPO_SLUG, SPAWN_SHIELD_DURATION, STORY_CHAPTERS, WEAPON_TIERS } from '../js/config.js';
 import { logger } from '../js/logger.js';
 import {
@@ -472,4 +473,92 @@ test('v7.3.0 enforces no duplicate maxHp:260 in world.js and spawns multiple bos
   assert.equal(computeWaveConfig(3).bossCount, 1);
   assert.equal(computeWaveConfig(6).bossCount, 2);
   assert.equal(computeWaveConfig(9).bossCount, 3);
+});
+
+test('v7.3.1 prevents top-level TDZ access to const/let bindings across all js modules', () => {
+  const jsDir = resolve(process.cwd(), 'js');
+  const files = readdirSync(jsDir).filter((f) => f.endsWith('.js')).sort();
+  const issues = [];
+  for (const file of files) {
+    const src = readFileSync(join(jsDir, file), 'utf8');
+    const lines = src.split('\n');
+    const declLine = new Map();
+    for (let i = 0; i < lines.length; i += 1) {
+      const m = lines[i].match(/^(?:export\s+)?(?:const|let)\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*=/);
+      if (m) declLine.set(m[1], i + 1);
+    }
+    let braceDepth = 0;
+    let deferredDepth = -1;
+    for (let i = 0; i < lines.length; i += 1) {
+      const line = lines[i];
+      const trimmed = line.trim();
+      if (trimmed.startsWith('//') || trimmed.startsWith('/*') || trimmed.startsWith('*') || trimmed.startsWith('import ')) continue;
+      const stripped = trimmed.replace(/'[^']*'|"[^"]*"|`[^`]*`/g, "''").replace(/\/\/.*$/, '');
+      if (deferredDepth === -1) {
+        if (braceDepth === 0 && (/^(?:export\s+)?(?:async\s+)?function\b/.test(stripped) || /^(?:export\s+)?class\b/.test(stripped))) {
+          deferredDepth = 0;
+        } else if (/\.addEventListener\s*\(.*=>\s*\{/.test(stripped)) {
+          const receiver = stripped.split('.addEventListener')[0];
+          const lineNo = i + 1;
+          for (const [name, dLine] of declLine.entries()) {
+            if (lineNo < dLine) {
+              const re = new RegExp(`(?<![.\\w$])${name}(?![\\w$:])`);
+              if (re.test(receiver)) {
+                issues.push(`${file}:${lineNo}: TDZ access to '${name}' (declared at line ${dLine})`);
+              }
+            }
+          }
+          deferredDepth = braceDepth;
+        } else {
+          const lineNo = i + 1;
+          for (const [name, dLine] of declLine.entries()) {
+            if (lineNo < dLine) {
+              const re = new RegExp(`(?<![.\\w$])${name}(?![\\w$:])`);
+              if (re.test(stripped)) {
+                issues.push(`${file}:${lineNo}: TDZ access to '${name}' (declared at line ${dLine})`);
+              }
+            }
+          }
+        }
+      }
+      const opens = (stripped.match(/\{/g) || []).length;
+      const closes = (stripped.match(/\}/g) || []).length;
+      braceDepth += opens - closes;
+      if (braceDepth < 0) braceDepth = 0;
+      if (deferredDepth !== -1 && braceDepth <= deferredDepth) {
+        deferredDepth = -1;
+      }
+    }
+  }
+  assert.deepEqual(issues, []);
+});
+
+test('v7.3.1 enforces dom key integrity, safe GLTF dispose, activeIndex splice guard, and 500K banner', () => {
+  const mainSrc = readFileSync(resolve(process.cwd(), 'js/main.js'), 'utf8');
+  const charSrc = readFileSync(resolve(process.cwd(), 'js/character.js'), 'utf8');
+  const html = readFileSync(resolve(process.cwd(), 'index.html'), 'utf8');
+
+  // dom keys exist and match index.html IDs
+  const domBlockMatch = mainSrc.match(/const\s+dom\s*=\s*\{([\s\S]*?)\n\};/);
+  assert.ok(domBlockMatch);
+  const domKeys = new Set([...domBlockMatch[1].matchAll(/^\s*([A-Za-z_$][A-Za-z0-9_$]*)\s*:/gm)].map((m) => m[1]));
+  const missingDom = [...mainSrc.matchAll(/\bdom\.([A-Za-z_$][A-Za-z0-9_$]*)/g)].map((m) => m[1]).filter((k) => !domKeys.has(k));
+  assert.deepEqual([...new Set(missingDom)], []);
+  const htmlIds = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]));
+  const missingIds = [...mainSrc.matchAll(/getElementById\(['"]([^'"]+)['"]\)/g)].map((m) => m[1]).filter((id) => !htmlIds.has(id));
+  assert.deepEqual(missingIds, []);
+
+  // No shared GLTF geometry/texture disposal in HumanCharacter.dispose()
+  const disposeMatch = charSrc.match(/dispose\(\)\s*\{[\s\S]*?\n  \}/);
+  assert.ok(disposeMatch);
+  assert.equal(/\.geometry\.dispose\(\)/.test(disposeMatch[0]), false);
+  assert.equal(/m\.map\.dispose\(\)/.test(disposeMatch[0]), false);
+
+  // activeIndex adjusted on enemy splice and Ultra Blast iterates snapshot
+  assert.match(mainSrc, /if \(deadIdx < state\.activeIndex\) state\.activeIndex -= 1;/);
+  assert.match(mainSrc, /for \(const ch of \[\.\.\.state\.characters\]\)/);
+
+  // Stale (200K) unlock banner updated to (500K)
+  assert.equal(mainSrc.includes('UNLOCKED (200K)'), false);
+  assert.ok(mainSrc.includes('UNLOCKED (500K)'));
 });

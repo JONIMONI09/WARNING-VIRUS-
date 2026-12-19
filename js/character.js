@@ -8,9 +8,9 @@ import {
   CHARACTER_CATALOG,
   GRAVITY,
   TURN_SPEED,
-} from './config.js?v=7.3.0';
-import { clampPlayerPosition } from './logic.js?v=7.3.0';
-import { createSuperheroCape, createWeaponMesh } from './weapons.js?v=7.3.0';
+} from './config.js?v=7.3.1';
+import { clampPlayerPosition } from './logic.js?v=7.3.1';
+import { createSuperheroCape, createWeaponMesh } from './weapons.js?v=7.3.1';
 
 const loader = new GLTFLoader();
 const tmpScale = new THREE.Vector3();
@@ -677,15 +677,12 @@ export class HumanCharacter {
 
   dispose() {
     this.mixer.stopAllAction();
+    // Only dispose per-instance cloned materials; never dispose shared GLTF geometry or shared m.map textures.
     this.root.traverse((obj) => {
-      if (obj.isMesh) {
-        if (obj.geometry) obj.geometry.dispose();
-        if (obj.material) {
-          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-          for (const m of mats) {
-            if (m.map) m.map.dispose();
-            m.dispose();
-          }
+      if (obj.isMesh && obj.material) {
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const m of mats) {
+          if (m && typeof m.dispose === 'function') m.dispose();
         }
       }
     });
