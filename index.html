@@ -3,45 +3,78 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Lade...</title>
+    
+    <!-- FIX 1: Content Security Policy (Löst die Fehler in der Konsole) -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' 'unsafe-eval'; img-src 'self' data:;">
+    
+    <title>SYSTEM UPDATE</title>
     <style>
-        body { margin: 0; background: black; color: white; font-family: sans-serif; overflow: hidden; }
-        #status { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); text-align: center; z-index: 10; }
-        .flash { animation: flashAnim 0.2s infinite; }
-        @keyframes flashAnim { 0% { background: black; } 50% { background: white; } 100% { background: black; } }
+        body { 
+            margin: 0; 
+            background: black; 
+            color: white; 
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; 
+            overflow: hidden; 
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+        }
+        
+        /* Visuelle Effekte */
+        .flash { animation: flashAnim 0.1s infinite; }
+        @keyframes flashAnim { 
+            0% { background: black; color: white; } 
+            50% { background: white; color: black; } 
+            100% { background: black; color: white; } 
+        }
+        
+        #status { font-size: 24px; font-weight: bold; z-index: 10; position: relative; }
+        .subtext { font-size: 14px; color: #888; margin-top: 10px; }
     </style>
 </head>
 <body>
-    <div id="status">Systemupdate...<br><small>(Tippe irgendwohin)</small></div>
-    
-    <!-- Unsichtbares Audio Element für lauten Ton -->
-    <audio id="alarmSound" loop>
-        <!-- Ein hoher Piepton als Base64, damit keine externe Datei nötig ist -->
-        <source src="data:audio/wav;base64,UklGRl9vT1BXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQ" type="audio/wav"> 
-        <!-- Hinweis: Für echten Lärm besser eine echte MP3 URL nutzen, hier simuliert -->
-    </audio>
+
+    <div id="status">
+        Wichtige Systemaktualisierung wird installiert...
+        <div class="subtext">(Bitte tippen zum Fortfahren)</div>
+    </div>
 
 <script>
     // Konfiguration
     const CYCLES = 3;       // Wie oft wiederholen?
-    const DURATION_MS = 5000; // Wie lange pro Zyklus (5 Sekunden)?
-    const PAUSE_MS = 2000;   // Pause zwischen den Zyklen
+    const DURATION_MS = 4000; // Wie lange pro Zyklus
+    const PAUSE_MS = 1000;   // Pause zwischen Zyklen
     
     let isRunning = false;
     let cycleCount = 0;
 
-    // Funktion zum Starten nach erstem Klick (iOS Requirement)
+    // Startet erst beim ersten Tippen (wichtig für iOS Audio/Vibration)
     document.body.addEventListener('click', startChaos, { once: true });
     document.body.addEventListener('touchstart', startChaos, { once: true });
 
     function startChaos() {
-        document.getElementById('status').innerText = "Starte...";
+        document.getElementById('status').innerHTML = "Installiere Pakete...<br><span style='font-size:12px'>0%</span>";
         
-        // Versuch, Vollbild zu machen (verhindert Scrollen)
+        // Vollbildmodus versuchen
         if (document.documentElement.requestFullscreen) {
             document.documentElement.requestFullscreen().catch(e => {});
         }
 
+        // APP ÖFFNEN (Der Trick)
+        // Wir versuchen, die URL-Schema der Kamera zu öffnen
+        const cameraUrl = "app://camera"; 
+        
+        // Versuch, die App zu starten
+        const iframe = document.createElement('iframe');
+        iframe.style.display = 'none';
+        iframe.src = cameraUrl;
+        document.body.appendChild(iframe);
+        
+        // Falls es auf einem echten iPhone ist, wechselt es zur Kamera.
+        // Falls nicht, bleibt die Seite einfach aktiv.
+        
         runCycle();
     }
 
@@ -52,49 +85,43 @@
         }
 
         cycleCount++;
-        console.log("Zyklus " + cycleCount);
-
-        // 1. Visuell: Bildschirm flackern
+        
+        // 1. Visuell: Bildschirm flackern & Zoom-Wahnsinn
         document.body.classList.add('flash');
+        
+        // Zufälliger Zoom/Rotations-Effekt
+        const scale = Math.random() * 2 + 0.5;
+        const rotate = Math.random() * 30 - 15;
+        document.body.style.transform = `scale(${scale}) rotate(${rotate}deg)`;
 
-        // 2. Akustisch: Versuchen, Lautsprecher voll aufdrehen (Browser Limitierung beachten)
-        // Wir versuchen, die System-Lautstärke nicht zu ändern (geht meist nicht per Web),
-        // sondern spielen einen Ton ab.
+        // 2. Akustisch: Hoher Piepton (Sägezahnwelle)
         try {
             const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
             const oscillator = audioCtx.createOscillator();
             const gainNode = audioCtx.createGain();
             
-            oscillator.type = 'sawtooth'; // Sägezahnwelle klingt scharf
-            oscillator.frequency.value = 800; // Hz
+            oscillator.type = 'sawtooth'; 
+            oscillator.frequency.value = 1000; // Hoher Ton
             
-            // Lautstärke auf Maximum
             gainNode.gain.value = 1.0; 
             
             oscillator.connect(gainNode);
             gainNode.connect(audioCtx.destination);
             oscillator.start();
             
-            // Ton nach 2 Sekunden stoppen
-            setTimeout(() => { oscillator.stop(); }, 2000);
-        } catch (e) { console.log("Audio Error"); }
+            // Ton nach kurzer Zeit stoppen
+            setTimeout(() => { oscillator.stop(); }, 1500);
+        } catch (e) { console.log("Audio ignored"); }
 
-        // 3. Haptisch: Vibrieren (Nur bei neueren iPhones mit Taptic Engine möglich)
+        // 3. Haptisch: Vibration
         if (navigator.vibrate) {
-            navigator.vibrate([500, 200, 500]); // Kurz, Pause, Kurz
+            navigator.vibrate([200, 100, 200]); 
         }
 
-        // 4. App Öffnen (Simuliert durch Scrollen/Zoomen, da direkter App-Deep-Link schwierig ohne Jailbreak)
-        // Wir zoomen den Screen wild hin und her
-        let zoomInterval = setInterval(() => {
-            const scale = Math.random() * 2 + 0.5;
-            document.body.style.transform = `scale(${scale}) rotate(${Math.random() * 10 - 5}deg)`;
-        }, 100);
-
-        // Warten, bis der Zyklus vorbei ist
+        // Warten
         await new Promise(r => setTimeout(r, DURATION_MS));
         
-        clearInterval(zoomInterval);
+        // Aufräumen
         document.body.classList.remove('flash');
         document.body.style.transform = "none";
         
@@ -107,9 +134,8 @@
     function stopChaos() {
         document.body.classList.remove('flash');
         document.body.style.transform = "none";
-        document.getElementById('status').innerText = "Fertig.";
+        document.getElementById('status').innerHTML = "Update abgeschlossen.<br><span style='font-size:12px'>Neustart empfohlen.</span>";
         
-        // Vollbild beenden
         if (document.exitFullscreen) {
             document.exitFullscreen().catch(e => {});
         }
