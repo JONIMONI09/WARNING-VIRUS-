@@ -143,3 +143,7 @@
 - [x] Add **Auto-Fire** (Hero Attack `>= 10`) and **Auto-Rocket** (Missile `>= 10`)
 - [x] Add `squadVehicleCharges` (100 reserves, repairable only at 0) and mobile-safe active vehicle cap (`2` mobile / `4` desktop) with explode/despawn cleanup
 - [x] Tighten `docs/RULES.md` with CSS Class Parity, Non-Conflated Team Counting, and Mobile Entity Cap rules
+
+## v7.6.1 — Vehicle Pilot Visibility & Jet Destruction Camera Reset
+- [x] Keep hero mesh hidden (`ch.root.visible`) every frame while piloting a vehicle instead of resetting to `true` in AI loop
+- [x] Reset `controls.target` and `camera.position` cleanly behind the hero on vehicle exit or jet destruction

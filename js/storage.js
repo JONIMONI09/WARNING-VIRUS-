@@ -4,7 +4,7 @@ import {
   GRAPHICS_PRESETS,
   STAT_UPGRADES,
   WEAPON_TIERS,
-} from './config.js?v=7.6.0';
+} from './config.js?v=7.6.1';
 
 export const SAVE_STORAGE_KEY = 'solaris_arena_save_v1';
 export const CURRENT_SAVE_SCHEMA_VERSION = 1;

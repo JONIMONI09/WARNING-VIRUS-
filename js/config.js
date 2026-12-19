@@ -11,8 +11,8 @@ export const MAX_ACTIVE_CRYSTALS = 12;
 export const SPAWN_SHIELD_DURATION = 3.0;
 
 export const REPO_SLUG = 'JONIMONI09/solaris-arena-3d';
-export const APP_VERSION = '7.6.0';
-export const APP_BUILD_TIMESTAMP = '2026-12-19T16:45:00Z';
+export const APP_VERSION = '7.6.1';
+export const APP_BUILD_TIMESTAMP = '2026-12-19T16:48:00Z';
 
 export const GRAPHICS_PRESETS = {
   low: {

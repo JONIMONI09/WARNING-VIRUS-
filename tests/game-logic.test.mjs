@@ -638,3 +638,9 @@ test('v7.6.0 fixes daemon infection cap, pet shop CSS parity, auto-fire/auto-roc
   assert.equal(mainSrc.includes("'btn-secondary'"), false);
   assert.equal(mainSrc.includes("'upgrade-meta'"), false);
 });
+
+test('v7.6.1 hides hero mesh while piloting and resets camera on vehicle/jet exit or destruction', () => {
+  const mainSrc = readFileSync(resolve(process.cwd(), 'js/main.js'), 'utf8');
+  assert.match(mainSrc, /ch\.root\.visible = ch\.alive && !\(i === state\.activeIndex && state\.activeVehicle\);/);
+  assert.match(mainSrc, /camera\.position\.set\(hero\.position\.x, hero\.position\.y \+ 5\.2, hero\.position\.z \+ 10\.5\);/);
+});

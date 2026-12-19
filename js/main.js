@@ -15,7 +15,7 @@ import {
   STORY_CHAPTERS,
   VEHICLE_SHOP,
   WEAPON_TIERS,
-} from './config.js?v=7.6.0';
+} from './config.js?v=7.6.1';
 import {
   applyXpGain,
   assignDistinctMissileTargets,
@@ -44,15 +44,15 @@ import {
   isSimulationActive,
   shouldTriggerGroundSlam,
   xpForLevel,
-} from './logic.js?v=7.6.0';
-import { buildWorld } from './world.js?v=7.6.0';
-import { HumanCharacter } from './character.js?v=7.6.0';
-import { ArenaVehicle } from './vehicles.js?v=7.6.0';
-import { installGlobalErrorLogging, logger } from './logger.js?v=7.6.0';
-import { MechanicalPet } from './pets.js?v=7.6.0';
-import { InputController } from './input.js?v=7.6.0';
-import { sfx } from './audio.js?v=7.6.0';
-import { UpdateWatcher, reloadWithCacheBust } from './updater.js?v=7.6.0';
+} from './logic.js?v=7.6.1';
+import { buildWorld } from './world.js?v=7.6.1';
+import { HumanCharacter } from './character.js?v=7.6.1';
+import { ArenaVehicle } from './vehicles.js?v=7.6.1';
+import { installGlobalErrorLogging, logger } from './logger.js?v=7.6.1';
+import { MechanicalPet } from './pets.js?v=7.6.1';
+import { InputController } from './input.js?v=7.6.1';
+import { sfx } from './audio.js?v=7.6.1';
+import { UpdateWatcher, reloadWithCacheBust } from './updater.js?v=7.6.1';
 import {
   MAX_IMPORT_BYTES,
   buildSaveEnvelope,
@@ -61,7 +61,7 @@ import {
   loadGameFromBrowser,
   sanitizeAndMigrateSave,
   saveGameToBrowser,
-} from './storage.js?v=7.6.0';
+} from './storage.js?v=7.6.1';
 
 installGlobalErrorLogging();
 const isDesktopClient = typeof window !== 'undefined'
@@ -934,6 +934,10 @@ function toggleVehicleEntry() {
     hero.position.set(safeExit.x, 0, safeExit.z);
     hero.root.visible = true;
     state.activeVehicle = null;
+    controls.target.set(hero.position.x, hero.position.y + 1.4, hero.position.z);
+    camera.position.set(hero.position.x, hero.position.y + 5.2, hero.position.z + 10.5);
+    state.lastTargetPos.copy(hero.position);
+    controls.update();
     dom.btnVehicle.textContent = 'Enter (V)';
     updateHud();
     return;
@@ -3418,7 +3422,7 @@ function animate(now) {
   for (let i = 0; i < state.characters.length; i++) {
     const ch = state.characters[i];
     if (i === state.activeIndex || !ch.alive) {
-      ch.root.visible = ch.alive;
+      ch.root.visible = ch.alive && !(i === state.activeIndex && state.activeVehicle);
       continue;
     }
     ch.root.visible = true;
