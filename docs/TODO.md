@@ -1,24 +1,23 @@
 # Solaris Arena 3D — Project TODO & Audit
 
-## Completed
+## Completed (v4.0.0)
 
-- [x] Rename repository from legacy name to `JONIMONI09/solaris-arena-3d`
-- [x] Enforce 100% English across code, UI, comments, README, tests, and `docs/`
-- [x] Fix background gameplay bug (`isSimulationActive` pauses AI, shooting, damage, and Ultra charge during Main Menu, Upgrades, and Dialogue)
-- [x] Add root `AGENTS.md` plus `docs/RULES.md`, `docs/ARCHITECTURE.md`, and `docs/TESTING.md`
-- [x] Expand unit tests to 11 passing checks (`npm test`)
-- [x] Implement self-hosted Three.js (`vendor/three/`) and rigged GLB assets (`Soldier.glb`, `Xbot.glb`) with strict CSP
-- [x] Fix Mixamo `SkinnedMesh` frustum culling (`frustumCulled = false`) and `SRGBColorSpace` texture color space
-- [x] Build procedural PBR `<canvas>` textures (`js/textures.js`): sunlit hex-tile plaza, lit cyber skyscraper facades, armor pillars, hero cape emblem, and sky dome gradients
-- [x] Give Vanguard (`Soldier.glb`) vibrant colored armor tinting + glowing cyan visor (`vanguard_visor`) instead of flat monochrome gray
-- [x] Fix right-hand weapon grip angles so Pulse Blade, Plasma Rifle, Ion Cannon, and Starbreaker Hammer sit cleanly in `mixamorig:RightHand`
-- [x] Upgrade superhero cape with tapered billowing cloth wave, emblem texture, and gold clasps
-- [x] Add stylized plaza trees and glowing streetlights for rich open-world atmosphere
+- [x] Fix infinite Reload & Continue update toast loop (`compareSemver` + `sessionStorage` reload guard + `?v=4.0.0` cache-busting)
+- [x] Fix weapon hand orientation in `Soldier.glb` and `Xbot.glb` (`handSocket` flipped `+X` rotation so barrels point forward instead of down)
+- [x] Add escalating Wave system (`computeWaveConfig`) with scaling enemy count, HP, damage, and **Titan Boss every 3rd wave**
+- [x] Add smart enemy missile attacks at Wave 2+ and Boss missile salvos
+- [x] Add player **Homing Missile Salvo** (`R` key or HUD button)
+- [x] Add **Destructible Collapsing Towers** (bullets/missiles/Ultra destroy towers, clear colliders, trigger shockwaves + Shards)
+- [x] Add **Vehicles (`js/vehicles.js`)**: buyable **Vanguard Rover** and **Solaris Sky Jet** with **visual damage, mobility degradation (damaged/disabled), repair, and individual part durability upgrades**
+- [x] Add **Crew Upgrades** (escalating infinite cost boosting squad & vehicle effectiveness)
+- [x] Add **Bulletproof Armor** damage reduction, **Regenerating Energy Shield** bar, collectible **Medkits**, and shop **Buy Medkit** button
+- [x] Add **3 Selectable Maps**: Solaris Plaza, Volcanic Foundry, Arctic Citadel
+- [x] Add **Persistent Browser Save (`localStorage`)**, **JSON Export/Import**, **Graceful Partial Recovery**, and **64 KB safety cap**
+- [x] Full PC controls (`WASD`, `Space`, `Left Click`/`F`, `R`, `Q`/`U`, `V`, `1-4`, `B`, `Tab`, `Esc`) + mobile touch HUD
 
 ## Next Phase (Backlog)
 
-- [ ] Add dedicated weapon attack swing animation clip blending for melee tiers
-- [ ] Add floating 3D damage numbers and combo counter
-- [ ] Add wave-based Boss Enemy with unique arena telegraph attacks
-- [ ] Add `localStorage` save persistence for Level, Shards, unlocked weapons, and upgrades
-- [ ] Add 2D `<canvas>` minimap showing allies, Rogue Bots, crystals, and Commander Nova
+- [ ] Add floating 3D damage numbers & hit combo streak counter
+- [ ] Add 2D `<canvas>` minimap showing allies, bots, boss, vehicles, medkits, and towers
+- [ ] Add turret AI auto-fire for parked owned vehicles with crew assigned
+- [ ] Add dedicated melee slash arc trail mesh for Pulse Blade and Starbreaker Hammer

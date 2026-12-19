@@ -10,8 +10,8 @@ export const MAX_ENEMIES = 6;
 export const MAX_ACTIVE_CRYSTALS = 12;
 
 export const REPO_SLUG = 'JONIMONI09/solaris-arena-3d';
-export const APP_VERSION = '3.2.0';
-export const APP_BUILD_TIMESTAMP = '2026-12-19T13:31:00Z';
+export const APP_VERSION = '4.0.0';
+export const APP_BUILD_TIMESTAMP = '2026-12-19T13:40:00Z';
 
 export const GRAPHICS_PRESETS = {
   low: {
@@ -101,7 +101,7 @@ export const STAT_UPGRADES = [
     name: 'Hero Power',
     baseCost: 45,
     costStep: 35,
-    maxLevel: 6,
+    maxLevel: 99,
     bonusText: '+18% Damage',
   },
   {
@@ -109,7 +109,7 @@ export const STAT_UPGRADES = [
     name: 'Super Jump',
     baseCost: 40,
     costStep: 30,
-    maxLevel: 5,
+    maxLevel: 99,
     bonusText: '+12% Jump Height',
   },
   {
@@ -117,7 +117,7 @@ export const STAT_UPGRADES = [
     name: 'Hyper Speed',
     baseCost: 40,
     costStep: 30,
-    maxLevel: 5,
+    maxLevel: 99,
     bonusText: '+10% Move Speed',
   },
   {
@@ -125,8 +125,32 @@ export const STAT_UPGRADES = [
     name: 'Armor Core',
     baseCost: 45,
     costStep: 35,
-    maxLevel: 6,
+    maxLevel: 99,
     bonusText: '+30 Max HP & Full Heal',
+  },
+  {
+    id: 'armor',
+    name: 'Bulletproof Armor',
+    baseCost: 55,
+    costStep: 45,
+    maxLevel: 99,
+    bonusText: '+6% Damage Reduction',
+  },
+  {
+    id: 'shield',
+    name: 'Energy Shield',
+    baseCost: 60,
+    costStep: 50,
+    maxLevel: 99,
+    bonusText: '+35 Max Shield & Regen',
+  },
+  {
+    id: 'missile',
+    name: 'Missile Launcher',
+    baseCost: 75,
+    costStep: 60,
+    maxLevel: 99,
+    bonusText: '+18% Homing Missile DMG',
   },
 ];
 
@@ -139,8 +163,8 @@ export const CHARACTER_CATALOG = {
     forwardOffset: Math.PI,
     // mixamorig:RightHand fingers extend along local +Y
     handSocket: {
-      offset: [0.0, 8.2, 1.4],
-      rotation: [-1.42, 0.08, -0.06],
+      offset: [0.0, 7.6, 2.2],
+      rotation: [1.55, 0.08, -0.05],
     },
     clips: {
       idle: 'Idle',
@@ -162,8 +186,8 @@ export const CHARACTER_CATALOG = {
     forwardOffset: 0,
     // mixamorig:RightHand fingers extend along local -X
     handSocket: {
-      offset: [-6.4, -0.6, 1.0],
-      rotation: [0.05, 1.52, -0.15],
+      offset: [-6.2, 0.2, 1.6],
+      rotation: [0.08, -1.52, 0.12],
     },
     clips: {
       idle: 'idle',
@@ -213,3 +237,47 @@ export const DIALOGUE_LINES = {
     },
   ],
 };
+
+export const MAP_CATALOG = [
+  {
+    id: 'solaris',
+    name: 'Solaris Plaza',
+    sky: 0x38bdf8,
+    fog: 0x7dd3fc,
+    groundTint: 0xffffff,
+    accent: 0x38bdf8,
+    towerAccent: '#38bdf8',
+    hemiTop: 0xf0f9ff,
+    hemiBot: 0x475569,
+    dirColor: 0xfffbeb,
+  },
+  {
+    id: 'volcanic',
+    name: 'Volcanic Foundry',
+    sky: 0x7c2d12,
+    fog: 0x9a3412,
+    groundTint: 0xfdba74,
+    accent: 0xf97316,
+    towerAccent: '#f97316',
+    hemiTop: 0xffedd5,
+    hemiBot: 0x451a03,
+    dirColor: 0xfef08a,
+  },
+  {
+    id: 'arctic',
+    name: 'Arctic Citadel',
+    sky: 0x0c4a6e,
+    fog: 0xbae6fd,
+    groundTint: 0xe0f2fe,
+    accent: 0x22d3ee,
+    towerAccent: '#22d3ee',
+    hemiTop: 0xffffff,
+    hemiBot: 0x334155,
+    dirColor: 0xe0f2fe,
+  },
+];
+
+export const VEHICLE_SHOP = [
+  { id: 'rover', name: 'Vanguard Rover', cost: 160, desc: 'Armored 4x4 with turret. Vulnerable engine & wheels.' },
+  { id: 'jet', name: 'Solaris Sky Jet', cost: 340, desc: 'Fast flying fighter jet with twin cannons.' },
+];

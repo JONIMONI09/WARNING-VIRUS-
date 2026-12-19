@@ -823,3 +823,29 @@ body {
     display: block;
   }
 }
+
+.shield-track {
+  margin-top: 4px;
+}
+
+.bar-fill.shield {
+  background: linear-gradient(90deg, #0ea5e9, #67e8f9);
+}
+
+.wave-pill {
+  color: #fbcfe8;
+  border-color: rgba(236, 72, 153, 0.55);
+  background: rgba(88, 28, 135, 0.72);
+}
+
+.action-btn.missile {
+  background: linear-gradient(135deg, #f97316, #eab308);
+  border-color: rgba(254, 240, 138, 0.75);
+  color: #1f0e00;
+}
+
+.action-btn.vehicle {
+  background: linear-gradient(135deg, #0284c7, #38bdf8);
+  border-color: rgba(186, 230, 253, 0.8);
+  color: #031524;
+}

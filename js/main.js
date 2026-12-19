@@ -5,14 +5,20 @@ import {
   DIALOGUE_LINES,
   GRAPHICS_PRESETS,
   MAX_ENEMIES,
+  MAP_CATALOG,
   MAX_SQUAD_ALLIES,
   STAT_UPGRADES,
+  VEHICLE_SHOP,
   WEAPON_TIERS,
 } from './config.js';
 import {
   applyXpGain,
   canUnitDamage,
+  computeArmorMitigation,
+  computeEscalatingCost,
   computeHeroStats,
+  computeMaxShield,
+  computeWaveConfig,
   getUpgradeCost,
   isProjectileBlockedByWorld,
   isSimulationActive,
@@ -21,6 +27,7 @@ import {
 } from './logic.js';
 import { buildWorld } from './world.js';
 import { HumanCharacter } from './character.js';
+import { ArenaVehicle } from './vehicles.js';
 import { InputController } from './input.js';
 import { sfx } from './audio.js';
 import { UpdateWatcher, reloadWithCacheBust } from './updater.js';
@@ -56,11 +63,18 @@ const dom = {
   errorClose: document.getElementById('btn-error-close'),
   hudLevel: document.getElementById('hud-level'),
   hudShards: document.getElementById('hud-shards'),
+  hudWave: document.getElementById('hud-wave'),
   hudQuest: document.getElementById('hud-quest'),
   activeCharLabel: document.getElementById('active-char-label'),
   barHp: document.getElementById('bar-hp'),
+  barShield: document.getElementById('bar-shield'),
   barXp: document.getElementById('bar-xp'),
   barUltra: document.getElementById('bar-ultra'),
+  vehicleShopList: document.getElementById('vehicle-shop-list'),
+  mapList: document.getElementById('map-list'),
+  btnBuyHeal: document.getElementById('btn-buy-heal'),
+  btnMissile: document.getElementById('btn-action-missile'),
+  btnVehicle: document.getElementById('btn-action-vehicle'),
   btnOpenUpgrades: document.getElementById('btn-open-upgrades'),
   btnCloseUpgrades: document.getElementById('btn-close-upgrades'),
   btnToggleMenu: document.getElementById('btn-toggle-menu'),
@@ -172,6 +186,15 @@ const state = {
   botsDefeated: 0,
   crystalsCollected: 0,
   questStage: 0,
+  wave: 1,
+  waveKills: 0,
+  crewLevel: 0,
+  shield: 0,
+  shieldRegenDelay: 0,
+  missileCooldown: 0,
+  vehicles: [],
+  activeVehicle: null,
+  nearbyVehicle: null,
   npcCounter: 0,
   screenShake: 0,
   lastTargetPos: new THREE.Vector3(),
@@ -402,6 +425,259 @@ function updateQuestDisplay() {
   }
 }
 
+
+function damageHeroWithArmorAndShield(hero, rawDamage, fromX, fromZ) {
+  const mitigation = computeArmorMitigation(state.upgrades.armor || 0);
+  let dmg = Math.max(1, Math.round(rawDamage * (1 - mitigation)));
+  state.shieldRegenDelay = 3.2;
+  if (state.shield > 0) {
+    const absorbed = Math.min(state.shield, dmg);
+    state.shield -= absorbed;
+    dmg -= absorbed;
+    if (dmg <= 0) {
+      hero.hitFlashTimer = 0.08;
+      return false;
+    }
+  }
+  return hero.takeDamage(dmg, fromX, fromZ);
+}
+
+function fireMissileSalvo(shooter, isHero = true) {
+  if (isHero && state.missileCooldown > 0) return;
+  if (isHero) state.missileCooldown = 2.6;
+
+  const stats = getHeroStats();
+  const count = isHero ? 3 : 1;
+  const dmg = isHero
+    ? Math.round((48 + (state.upgrades.missile || 0) * 18) * (1 + (state.level - 1) * 0.06))
+    : Math.round(18 + state.wave * 3);
+  const color = isHero ? 0xf97316 : 0xf43f5e;
+
+  for (let i = 0; i < count; i++) {
+    const spread = (i - (count - 1) * 0.5) * 0.42;
+    const angle = shooter.yaw + spread;
+    const dx = Math.sin(angle);
+    const dz = Math.cos(angle);
+    const mesh = new THREE.Group();
+    const body = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.11, 0.14, 0.86, 8),
+      new THREE.MeshBasicMaterial({ color: 0xffffff })
+    );
+    body.rotation.x = Math.PI / 2;
+    const glow = new THREE.Mesh(
+      new THREE.SphereGeometry(0.24, 8, 8),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85 })
+    );
+    glow.position.z = -0.45;
+    mesh.add(body, glow);
+    mesh.position.set(shooter.position.x + dx * 1.1, shooter.position.y + 1.85, shooter.position.z + dz * 1.1);
+    mesh.rotation.y = angle;
+    scene.add(mesh);
+
+    state.projectiles.push({
+      mesh,
+      team: shooter.team,
+      fromHero: isHero,
+      isMissile: true,
+      vx: dx * (isHero ? 26 : 19),
+      vz: dz * (isHero ? 26 : 19),
+      speed: isHero ? 28 : 20,
+      damage: dmg,
+      color,
+      life: 2.8,
+    });
+  }
+  if (isHero) {
+    state.screenShake = Math.max(state.screenShake, 0.25);
+    sfx.playUltra();
+    showEventBanner('MISSILE SALVO LAUNCHED!');
+  }
+}
+
+async function spawnWaveEnemies(waveNum) {
+  const cfg = computeWaveConfig(waveNum);
+  const currentAlive = countByTeam('enemy');
+  const needed = Math.max(0, cfg.enemyCount - currentAlive);
+
+  for (let i = 0; i < needed; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const dist = 26 + Math.random() * 20;
+    const key = i % 2 === 0 ? 'soldier' : 'xbot';
+    state.npcCounter += 1;
+    const bot = await HumanCharacter.create(key, {
+      name: `Rogue Bot #${state.npcCounter}`,
+      team: 'enemy',
+      maxHp: cfg.enemyHp,
+      weaponId: waveNum >= 2 ? 'ion_cannon' : 'plasma_rifle',
+      x: Math.cos(angle) * dist,
+      z: Math.sin(angle) * dist,
+    });
+    scene.add(bot.root);
+    state.characters.push(bot);
+  }
+
+  if (cfg.hasBoss && !state.characters.some((c) => c.alive && c.isBoss)) {
+    state.npcCounter += 1;
+    const boss = await HumanCharacter.create('soldier', {
+      name: `TITAN BOSS W${waveNum}`,
+      team: 'enemy',
+      maxHp: cfg.bossHp,
+      weaponId: 'starbreaker',
+      x: 0,
+      z: -32,
+    });
+    boss.isBoss = true;
+    boss.root.scale.setScalar(1.65);
+    scene.add(boss.root);
+    state.characters.push(boss);
+    showEventBanner(`BOSS INCOMING: WAVE ${waveNum}!`);
+  }
+}
+
+function toggleVehicleEntry() {
+  const hero = getHero();
+  if (!hero) return;
+  if (state.activeVehicle) {
+    state.activeVehicle.occupied = false;
+    hero.position.set(state.activeVehicle.position.x + 2.6, 0, state.activeVehicle.position.z);
+    hero.root.visible = true;
+    state.activeVehicle = null;
+    dom.btnVehicle.textContent = 'Enter (V)';
+    updateHud();
+    return;
+  }
+  if (state.nearbyVehicle && state.nearbyVehicle.alive) {
+    state.activeVehicle = state.nearbyVehicle;
+    state.activeVehicle.occupied = true;
+    hero.root.visible = false;
+    dom.btnVehicle.textContent = 'Exit (V)';
+    showEventBanner(`PILOTING ${state.activeVehicle.name.toUpperCase()}`);
+    updateHud();
+  }
+}
+
+function renderVehicleAndMapShop() {
+  if (dom.vehicleShopList) {
+    dom.vehicleShopList.textContent = '';
+
+    // Crew Upgrade (infinite escalating cost)
+    const crewCost = computeEscalatingCost(65, state.crewLevel, 1.48);
+    const crewRow = document.createElement('div');
+    crewRow.className = 'upgrade-item';
+    const crewInfo = document.createElement('div');
+    crewInfo.className = 'upgrade-info';
+    const crewName = document.createElement('div');
+    crewName.className = 'upgrade-name';
+    crewName.textContent = `Squad Crew Lv.${state.crewLevel + 1}`;
+    const crewDesc = document.createElement('div');
+    crewDesc.className = 'upgrade-desc';
+    crewDesc.textContent = 'Boosts ally damage & vehicle turret firepower';
+    crewInfo.append(crewName, crewDesc);
+    const crewBtn = document.createElement('button');
+    crewBtn.type = 'button';
+    crewBtn.className = 'upgrade-buy-btn';
+    crewBtn.textContent = `${crewCost} Shards`;
+    crewBtn.disabled = state.shards < crewCost;
+    crewBtn.addEventListener('click', () => {
+      if (state.shards < crewCost) return;
+      state.shards -= crewCost;
+      state.crewLevel += 1;
+      sfx.playUpgrade();
+      showEventBanner(`CREW UPGRADED TO LV.${state.crewLevel + 1}`);
+      renderVehicleAndMapShop();
+      updateHud();
+      scheduleAutoSave();
+    });
+    crewRow.append(crewInfo, crewBtn);
+    dom.vehicleShopList.appendChild(crewRow);
+
+    // Buy Vehicles
+    for (const v of VEHICLE_SHOP) {
+      const owned = state.vehicles.find((ov) => ov.type === v.id);
+      const row = document.createElement('div');
+      row.className = 'upgrade-item';
+      const info = document.createElement('div');
+      info.className = 'upgrade-info';
+      const name = document.createElement('div');
+      name.className = 'upgrade-name';
+      name.textContent = owned ? `${v.name} (HP ${Math.round(owned.hp)}/${owned.maxHp})` : v.name;
+      const desc = document.createElement('div');
+      desc.className = 'upgrade-desc';
+      desc.textContent = owned ? `Mobility: ${owned.getMobilityState().toUpperCase()} · Chassis ${owned.parts.chassis} / Eng ${owned.parts.engine} / Turret ${owned.parts.turret}` : v.desc;
+      info.append(name, desc);
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'upgrade-buy-btn';
+      if (!owned) {
+        btn.textContent = `${v.cost} Shards`;
+        btn.disabled = state.shards < v.cost;
+        btn.addEventListener('click', () => {
+          if (state.shards < v.cost) return;
+          state.shards -= v.cost;
+          const hero = getHero();
+          const veh = new ArenaVehicle(v.id, {
+            x: (hero ? hero.position.x : 0) + (v.id === 'jet' ? -5.5 : 5.5),
+            z: (hero ? hero.position.z : 0) + 4,
+          });
+          scene.add(veh.root);
+          state.vehicles.push(veh);
+          sfx.playUpgrade();
+          showEventBanner(`${v.name.toUpperCase()} DELIVERED!`);
+          renderVehicleAndMapShop();
+          updateHud();
+        });
+      } else if (owned.hp < owned.maxHp) {
+        const repCost = 45;
+        btn.textContent = `Repair ${repCost}`;
+        btn.disabled = state.shards < repCost;
+        btn.addEventListener('click', () => {
+          if (state.shards < repCost) return;
+          state.shards -= repCost;
+          owned.repairFull();
+          sfx.playUpgrade();
+          renderVehicleAndMapShop();
+        });
+      } else {
+        const upCost = computeEscalatingCost(55, owned.parts.chassis + owned.parts.engine + owned.parts.turret - 3, 1.38);
+        btn.textContent = `Upgrade ${upCost}`;
+        btn.disabled = state.shards < upCost;
+        btn.addEventListener('click', () => {
+          if (state.shards < upCost) return;
+          state.shards -= upCost;
+          owned.applyPartUpgrade('chassis');
+          owned.applyPartUpgrade('engine');
+          owned.applyPartUpgrade('turret');
+          sfx.playUpgrade();
+          showEventBanner(`${owned.name.toUpperCase()} REINFORCED!`);
+          renderVehicleAndMapShop();
+          updateHud();
+        });
+      }
+      row.append(info, btn);
+      dom.vehicleShopList.appendChild(row);
+    }
+  }
+
+  if (dom.mapList) {
+    dom.mapList.textContent = '';
+    for (const m of MAP_CATALOG) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'chip-btn';
+      if (world.getMapId() === m.id) btn.classList.add('active');
+      btn.textContent = m.name;
+      btn.addEventListener('click', () => {
+        world.setMap(m.id);
+        showEventBanner(`MAP: ${m.name.toUpperCase()}`);
+        renderVehicleAndMapShop();
+        scheduleAutoSave();
+      });
+      dom.mapList.appendChild(btn);
+    }
+  }
+}
+
 function triggerHeroAttack() {
   const hero = getHero();
   if (!hero || !hero.alive || hero.attackCooldown > 0) return;
@@ -470,13 +746,25 @@ function handleEnemyDefeated(enemy) {
   grantXpAndShards(55, 35);
   updateQuestDisplay();
 
-  // Respawn rogue bot on outer perimeter after short delay
-  window.setTimeout(() => {
-    const angle = Math.random() * Math.PI * 2;
-    const dist = 28 + Math.random() * 24;
-    enemy.resetPose(Math.cos(angle) * dist, Math.sin(angle) * dist);
-    updateHud();
-  }, 4500);
+  state.waveKills += 1;
+  const waveCfg = computeWaveConfig(state.wave);
+  if (state.waveKills >= waveCfg.enemyCount) {
+    state.wave += 1;
+    state.waveKills = 0;
+    const hero = getHero();
+    if (hero) hero.heal(Math.round(hero.maxHp * 0.35));
+    grantXpAndShards(120 + state.wave * 25, 75 + state.wave * 20);
+    showEventBanner(`WAVE ${state.wave} START!`);
+    spawnWaveEnemies(state.wave);
+  } else {
+    window.setTimeout(() => {
+      if (enemy.isBoss) return;
+      const angle = Math.random() * Math.PI * 2;
+      const dist = 28 + Math.random() * 24;
+      enemy.resetPose(Math.cos(angle) * dist, Math.sin(angle) * dist);
+      updateHud();
+    }, 3500);
+  }
 }
 
 function renderEmoteButtons(spec) {
@@ -558,7 +846,7 @@ function renderUpgradeShop() {
   dom.statUpgradeList.textContent = '';
   for (const def of STAT_UPGRADES) {
     const cur = state.upgrades[def.id] || 0;
-    const cost = getUpgradeCost(def.id, cur);
+    const cost = computeEscalatingCost(def.baseCost, cur, 1.38);
 
     const row = document.createElement('div');
     row.className = 'upgrade-item';
@@ -599,6 +887,7 @@ function renderUpgradeShop() {
     row.append(info, btn);
     dom.statUpgradeList.appendChild(row);
   }
+  renderVehicleAndMapShop();
 }
 
 function updateHud() {
@@ -619,6 +908,14 @@ function updateHud() {
   dom.barHp.style.width = `${hpPct.toFixed(1)}%`;
   dom.barXp.style.width = `${xpPct.toFixed(1)}%`;
   dom.barUltra.style.width = `${ultraPct.toFixed(1)}%`;
+  const maxSh = computeMaxShield(state.upgrades.shield || 0);
+  const shPct = maxSh > 0 ? Math.max(0, Math.min(100, (state.shield / maxSh) * 100)) : 0;
+  if (dom.barShield) dom.barShield.style.width = `${shPct.toFixed(1)}%`;
+  if (dom.hudWave) dom.hudWave.textContent = `Wave ${state.wave}`;
+  if (dom.btnMissile) {
+    dom.btnMissile.disabled = state.missileCooldown > 0;
+    dom.btnMissile.textContent = state.missileCooldown > 0 ? `Missiles ${state.missileCooldown.toFixed(1)}s` : 'Missiles (R)';
+  }
 
   const ultraReady = ultraPct >= 100;
   dom.btnUltra.disabled = !ultraReady;
@@ -801,6 +1098,8 @@ const input = new InputController(
     onToggleCamera: toggleCameraMode,
     onSwitchCharacter: cycleActiveHero,
     onToggleMenu: () => dom.btnToggleMenu.click(),
+    onMissile: () => { const h = getHero(); if (h) fireMissileSalvo(h, true); },
+    onToggleVehicle: toggleVehicleEntry,
     onToggleUpgrades: () => dom.btnOpenUpgrades.click(),
     onWeaponHotkey: (tier) => {
       if (!state.unlockedWeapons.has(tier)) return;
@@ -848,6 +1147,9 @@ function captureCurrentSaveData() {
     botsDefeated: state.botsDefeated,
     crystalsCollected: state.crystalsCollected,
     questStage: state.questStage,
+    wave: state.wave,
+    crewLevel: state.crewLevel,
+    mapId: world.getMapId(),
     x: hero ? hero.position.x : 0,
     z: hero ? hero.position.z : 0,
     lightingMode: world.getLightingMode(),
@@ -890,6 +1192,10 @@ function applySaveDataToState(data, restoreStarted = false) {
   state.botsDefeated = Number(data.botsDefeated) || 0;
   state.crystalsCollected = Number(data.crystalsCollected) || 0;
   state.questStage = Number(data.questStage) || 0;
+  state.wave = Math.max(1, Number(data.wave) || 1);
+  state.crewLevel = Math.max(0, Number(data.crewLevel) || 0);
+  if (data.mapId) world.setMap(data.mapId);
+  state.shield = computeMaxShield(state.upgrades.shield || 0);
 
   if (data.lightingMode) {
     const lIdx = state.lightingCycle.indexOf(data.lightingMode);
@@ -934,7 +1240,9 @@ function loadAndClearResumeState() {
 }
 
 dom.btnUpdateReload.addEventListener('click', () => {
+  updater.markReloadedForLatest();
   saveResumeState();
+  dom.updateToast.classList.add('hidden');
   reloadWithCacheBust();
 });
 if (dom.btnCheckUpdate) {
@@ -1126,6 +1434,31 @@ dom.btnDialogueClose.addEventListener('click', () => {
   dom.dialogueCard.classList.add('hidden');
 });
 
+if (dom.btnMissile) {
+  dom.btnMissile.addEventListener('click', () => {
+    const hero = getHero();
+    if (hero) fireMissileSalvo(hero, true);
+  });
+}
+if (dom.btnVehicle) {
+  dom.btnVehicle.addEventListener('click', toggleVehicleEntry);
+}
+if (dom.btnBuyHeal) {
+  dom.btnBuyHeal.addEventListener('click', () => {
+    if (state.shards < 35) return;
+    state.shards -= 35;
+    const hero = getHero();
+    if (hero) hero.heal(Math.round(hero.maxHp * 0.65));
+    state.shield = computeMaxShield(state.upgrades.shield || 0);
+    sfx.playCrystal();
+    showEventBanner('MEDKIT & SHIELD RESTORED!');
+    renderUpgradeShop();
+    updateHud();
+    scheduleAutoSave();
+  });
+}
+
+
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
@@ -1312,6 +1645,48 @@ function animate(now) {
 
   // Passive ultra recharge (only while actively playing)
   state.ultraEnergy = Math.min(100, state.ultraEnergy + dt * 3.8);
+  if (state.missileCooldown > 0) state.missileCooldown = Math.max(0, state.missileCooldown - dt);
+  const maxShield = computeMaxShield(state.upgrades.shield || 0);
+  if (state.shieldRegenDelay > 0) {
+    state.shieldRegenDelay -= dt;
+  } else if (state.shield < maxShield) {
+    state.shield = Math.min(maxShield, state.shield + dt * (10 + (state.upgrades.shield || 0) * 4));
+  }
+
+  // Update vehicles & proximity enter button
+  let closestVeh = null;
+  let closestVehDist = 5.2;
+  for (const v of state.vehicles) {
+    v.updateVisuals(dt, elapsed, camera);
+    if (v.alive && v !== state.activeVehicle && hero) {
+      const vd = Math.hypot(v.position.x - hero.position.x, v.position.z - hero.position.z);
+      if (vd < closestVehDist) {
+        closestVehDist = vd;
+        closestVeh = v;
+      }
+    }
+  }
+  state.nearbyVehicle = closestVeh;
+  if (dom.btnVehicle) {
+    dom.btnVehicle.classList.toggle('hidden', !state.activeVehicle && !closestVeh);
+  }
+
+  // Medkit healing pickups
+  if (hero && hero.alive) {
+    for (const m of world.medkits) {
+      if (!m.active) continue;
+      if (Math.hypot(hero.position.x - m.x, hero.position.z - m.z) < 2.1) {
+        m.active = false;
+        m.respawnTimer = 20;
+        m.mesh.visible = false;
+        hero.heal(m.healAmount);
+        state.shield = Math.min(maxShield, state.shield + 35);
+        sfx.playCrystal();
+        spawnBurst(m.x, m.baseY, m.z, 0x22c55e, 14, 8);
+        showEventBanner('+55 HP MEDKIT!');
+      }
+    }
+  }
 
   if (hero && hero.alive) {
     const move = input.getMovement();
@@ -1335,7 +1710,29 @@ function animate(now) {
     const nx = dirLen > 1e-5 ? dirX / dirLen : 0;
     const nz = dirLen > 1e-5 ? dirZ / dirLen : 0;
 
-    const motion = hero.updatePlayer(
+    if (state.activeVehicle && state.activeVehicle.alive) {
+      const v = state.activeVehicle;
+      const mob = v.getMobilityState();
+      const mobFactor = mob === 'disabled' ? 0 : mob === 'damaged' ? 0.52 : 1.0;
+      const vSpd = v.computeMaxSpeed() * mobFactor * move.magnitude;
+      v.speed = vSpd;
+      if (move.magnitude > 0.08 && mobFactor > 0) {
+        v.yaw = Math.atan2(nx, nz);
+        v.root.rotation.y = v.yaw;
+        v.position.x += nx * vSpd * dt;
+        v.position.z += nz * vSpd * dt;
+        const limit = 70;
+        v.position.x = Math.max(-limit, Math.min(limit, v.position.x));
+        v.position.z = Math.max(-limit, Math.min(limit, v.position.z));
+      }
+      hero.position.set(v.position.x, v.position.y, v.position.z);
+      hero.yaw = v.yaw;
+      if (wantsAttack && v.fireCooldown <= 0) {
+        v.fireCooldown = v.type === 'jet' ? 0.16 : 0.28;
+        fireProjectile(hero, Math.sin(v.yaw), Math.cos(v.yaw), true);
+      }
+    }
+    const motion = state.activeVehicle ? { jumpedType: null, slammed: false } : hero.updatePlayer(
       dt,
       elapsed,
       nx,
@@ -1439,7 +1836,12 @@ function animate(now) {
     }
     ch.root.visible = true;
     ch.updateAi(dt, elapsed, world.colliders, camera, hero, state.characters, (shooter, dx, dz) => {
-      fireProjectile(shooter, dx, dz, false);
+      const cfg = computeWaveConfig(state.wave);
+      if (shooter.team === 'enemy' && (shooter.isBoss || Math.random() < cfg.missileChance)) {
+        fireMissileSalvo(shooter, false);
+      } else {
+        fireProjectile(shooter, dx, dz, false);
+      }
     });
   }
 
@@ -1447,13 +1849,76 @@ function animate(now) {
   for (let i = state.projectiles.length - 1; i >= 0; i--) {
     const p = state.projectiles[i];
     p.life -= dt;
+    // Homing guidance for missiles
+    if (p.isMissile) {
+      let bestTarget = null;
+      let bestDist = 36;
+      for (const ch of state.characters) {
+        if (!ch.alive || !canUnitDamage(p.team, ch.team)) continue;
+        const d = Math.hypot(ch.position.x - p.mesh.position.x, ch.position.z - p.mesh.position.z);
+        if (d < bestDist) {
+          bestDist = d;
+          bestTarget = ch;
+        }
+      }
+      if (bestTarget) {
+        const nx = (bestTarget.position.x - p.mesh.position.x) / Math.max(0.01, bestDist);
+        const nz = (bestTarget.position.z - p.mesh.position.z) / Math.max(0.01, bestDist);
+        p.vx += (nx * p.speed - p.vx) * Math.min(1, dt * 6.5);
+        p.vz += (nz * p.speed - p.vz) * Math.min(1, dt * 6.5);
+        p.mesh.rotation.y = Math.atan2(p.vx, p.vz);
+      }
+    }
+
     p.mesh.position.x += p.vx * dt;
     p.mesh.position.z += p.vz * dt;
 
     let remove = p.life <= 0;
+    // Destructible tower hit check
+    if (!remove) {
+      for (const t of world.towers) {
+        if (t.collapsed) continue;
+        const td = Math.hypot(p.mesh.position.x - t.x, p.mesh.position.z - t.z);
+        if (td <= t.width * 0.72) {
+          remove = true;
+          t.hp -= p.damage;
+          spawnBurst(p.mesh.position.x, p.mesh.position.y, p.mesh.position.z, 0xfbbf24, 10, 9);
+          if (t.hp <= 0) {
+            t.collapsed = true;
+            t.beacon.visible = false;
+            t.collider.r = 0.01;
+            t.collider.active = false;
+            state.screenShake = 0.75;
+            sfx.playUltra();
+            spawnShockwaveRing(t.x, 0.3, t.z, 0xf97316, 16, 0.8);
+            spawnBurst(t.x, 4, t.z, 0xf97316, 32, 16);
+            grantXpAndShards(110, 95);
+            showEventBanner('TOWER DESTROYED! +95 Shards');
+          }
+          break;
+        }
+      }
+    }
     if (!remove && isProjectileBlockedByWorld(p.mesh.position.x, p.mesh.position.z, world.colliders)) {
       remove = true;
       spawnBurst(p.mesh.position.x, p.mesh.position.y, p.mesh.position.z, p.color, 6, 6);
+    }
+    // Vehicle damage check
+    if (!remove && p.team === 'enemy') {
+      for (const v of state.vehicles) {
+        if (!v.alive) continue;
+        const vd = Math.hypot(v.position.x - p.mesh.position.x, v.position.z - p.mesh.position.z);
+        if (vd < 2.2) {
+          remove = true;
+          const wrecked = v.takeDamage(p.damage);
+          spawnBurst(p.mesh.position.x, p.mesh.position.y, p.mesh.position.z, 0xf97316, 10, 8);
+          if (wrecked) {
+            if (state.activeVehicle === v) toggleVehicleEntry();
+            showEventBanner(`${v.name.toUpperCase()} DISABLED!`);
+          }
+          break;
+        }
+      }
     }
     if (!remove) {
       for (const ch of state.characters) {
@@ -1470,7 +1935,7 @@ function animate(now) {
           sfx.playHit();
           spawnBurst(p.mesh.position.x, p.mesh.position.y, p.mesh.position.z, p.color, 12, 9);
           spawnShockwaveRing(p.mesh.position.x, 0.16, p.mesh.position.z, p.color, 2.4, 0.22);
-          const dead = ch.takeDamage(p.damage, p.mesh.position.x, p.mesh.position.z);
+          const dead = ch === hero ? damageHeroWithArmorAndShield(ch, p.damage, p.mesh.position.x, p.mesh.position.z) : ch.takeDamage(p.damage, p.mesh.position.x, p.mesh.position.z);
           if (ch.team === 'enemy') {
             if (p.fromHero) state.ultraEnergy = Math.min(100, state.ultraEnergy + 6);
             if (dead) handleEnemyDefeated(ch);

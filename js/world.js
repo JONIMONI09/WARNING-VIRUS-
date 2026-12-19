@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three/three.module.js';
-import { ARENA_HALF_SIZE, GRAPHICS_PRESETS, MAX_ACTIVE_CRYSTALS } from './config.js';
+import { ARENA_HALF_SIZE, GRAPHICS_PRESETS, MAP_CATALOG, MAX_ACTIVE_CRYSTALS } from './config.js';
 import {
   createPillarTexture,
   createPlazaGroundTexture,
@@ -14,6 +14,8 @@ export function buildWorld(scene, camera, renderer) {
   const colliders = [];
   const jumpPads = [];
   const crystals = [];
+  const towers = [];
+  const medkits = [];
 
   // Procedural Sky Dome (day / sunset / night)
   let currentSkyTexture = createSkyDomeTexture('day');
@@ -164,7 +166,34 @@ export function buildWorld(scene, camera, renderer) {
     beacon.position.set(tx, height + 2.2, tz);
     worldGroup.add(beacon);
 
-    colliders.push({ x: tx, z: tz, r: width * 0.68 });
+    const colEntry = { x: tx, z: tz, r: width * 0.68, active: true };
+    colliders.push(colEntry);
+    const towerGroup = new THREE.Group();
+    worldGroup.remove(body, stripe, beacon);
+    body.position.set(0, height * 0.5, 0);
+    stripe.position.set(0, height - 1.2, 0);
+    beacon.position.set(0, height + 2.2, 0);
+    towerGroup.add(body, stripe, beacon);
+    towerGroup.position.set(tx, 0, tz);
+    worldGroup.add(towerGroup);
+    towers.push({
+      id: idx,
+      x: tx,
+      z: tz,
+      width,
+      height,
+      hp: 260,
+      maxHp: 260,
+      collapsed: false,
+      collapseProgress: 0,
+      collapseDirX: Math.cos(idx * 1.1),
+      collapseDirZ: Math.sin(idx * 1.1),
+      group: towerGroup,
+      body,
+      stripe,
+      beacon,
+      collider: colEntry,
+    });
   });
 
   // Armored plaza pillars with procedural power-conduit textures
@@ -369,6 +398,38 @@ export function buildWorld(scene, camera, renderer) {
     spawnCrystal(i);
   }
 
+  // Collectible Medkit healing orbs (always gives recovery options in arena)
+  const medMat = new THREE.MeshStandardMaterial({
+    color: 0x22c55e,
+    emissive: 0x16a34a,
+    emissiveIntensity: 1.7,
+    roughness: 0.2,
+  });
+  const medPositions = [
+    [-14, 0], [14, 0], [0, -14], [0, 14], [-26, -12], [26, 12],
+  ];
+  medPositions.forEach(([mx, mz]) => {
+    const g = new THREE.Group();
+    const bar1 = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.26, 0.26), medMat);
+    const bar2 = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.95, 0.26), medMat);
+    const halo = new THREE.Mesh(
+      new THREE.TorusGeometry(0.68, 0.05, 8, 20),
+      new THREE.MeshBasicMaterial({ color: 0x86efac, transparent: true, opacity: 0.7 })
+    );
+    g.add(bar1, bar2, halo);
+    g.position.set(mx, 1.1, mz);
+    worldGroup.add(g);
+    medkits.push({
+      x: mx,
+      z: mz,
+      baseY: 1.1,
+      active: true,
+      respawnTimer: 0,
+      healAmount: 55,
+      mesh: g,
+    });
+  });
+
   // Brighter balanced lighting so textured towers, pillars & armor pop clearly
   const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x334155, 1.45);
   hemiLight.position.set(0, 60, 0);
@@ -423,6 +484,7 @@ export function buildWorld(scene, camera, renderer) {
 
   let currentGraphics = 'balanced';
   let currentLighting = 'day';
+  let currentMapId = 'solaris';
 
   function applyAtmosphere() {
     const preset = GRAPHICS_PRESETS[currentGraphics] || GRAPHICS_PRESETS.balanced;
@@ -457,15 +519,17 @@ export function buildWorld(scene, camera, renderer) {
       ground.material.color.setHex(0x94a3b8);
       moteMat.color.setHex(0x38bdf8);
     } else {
-      fogColor = 0x7dd3fc;
-      scene.background = new THREE.Color(0x38bdf8);
-      hemiLight.color.setHex(0xf0f9ff);
-      hemiLight.groundColor.setHex(0x475569);
+      const m = MAP_CATALOG.find((x) => x.id === currentMapId) || MAP_CATALOG[0];
+      fogColor = m.fog;
+      scene.background = new THREE.Color(m.sky);
+      hemiLight.color.setHex(m.hemiTop);
+      hemiLight.groundColor.setHex(m.hemiBot);
       hemiLight.intensity = 1.5;
-      dirLight.color.setHex(0xfffbeb);
+      dirLight.color.setHex(m.dirColor);
       dirLight.intensity = 2.3;
-      ground.material.color.setHex(0xffffff);
-      moteMat.color.setHex(0xfef08a);
+      ground.material.color.setHex(m.groundTint);
+      plazaRing.material.color.setHex(m.accent);
+      moteMat.color.setHex(m.accent);
     }
 
     scene.fog = new THREE.Fog(fogColor, preset.fogNear, preset.fogFar);
@@ -488,13 +552,35 @@ export function buildWorld(scene, camera, renderer) {
 
   applyAtmosphere();
 
+  function setMap(mapId) {
+    if (!MAP_CATALOG.some((m) => m.id === mapId)) return;
+    currentMapId = mapId;
+    currentLighting = 'day';
+    // Restore collapsed towers cleanly on map change
+    for (const t of towers) {
+      t.hp = t.maxHp;
+      t.collapsed = false;
+      t.collapseProgress = 0;
+      t.group.position.set(t.x, 0, t.z);
+      t.group.rotation.set(0, 0, 0);
+      t.beacon.visible = true;
+      t.collider.active = true;
+      t.collider.r = t.width * 0.68;
+    }
+    applyAtmosphere();
+  }
+
   return {
     colliders,
     jumpPads,
     crystals,
+    towers,
+    medkits,
     selectionRing,
     setLightingMode,
     setGraphicsPreset,
+    setMap,
+    getMapId: () => currentMapId,
     getGraphicsPreset: () => currentGraphics,
     getLightingMode: () => currentLighting,
     update(dt, elapsed) {
@@ -517,6 +603,29 @@ export function buildWorld(scene, camera, renderer) {
         }
         c.mesh.rotation.y = elapsed * 1.9 + c.phase;
         c.mesh.position.y = c.baseY + Math.sin(elapsed * 2.8 + c.phase) * 0.28;
+      }
+
+      for (const m of medkits) {
+        if (!m.active) {
+          m.respawnTimer -= dt;
+          if (m.respawnTimer <= 0) {
+            m.active = true;
+            m.mesh.visible = true;
+          }
+          continue;
+        }
+        m.mesh.rotation.y = elapsed * 1.6;
+        m.mesh.position.y = m.baseY + Math.sin(elapsed * 3.0) * 0.22;
+      }
+
+      for (const t of towers) {
+        if (t.collapsed && t.collapseProgress < 1) {
+          t.collapseProgress = Math.min(1, t.collapseProgress + dt * 0.85);
+          const ease = t.collapseProgress * t.collapseProgress;
+          t.group.rotation.z = t.collapseDirX * ease * 1.38;
+          t.group.rotation.x = t.collapseDirZ * ease * 1.38;
+          t.group.position.y = -ease * (t.height * 0.42);
+        }
       }
     },
   };

@@ -1,7 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { APP_VERSION, REPO_SLUG } from '../js/config.js';
-import { isProjectileBlockedByWorld } from '../js/logic.js';
+import {
+  compareSemver,
+  computeArmorMitigation,
+  computeEscalatingCost,
+  computeMaxShield,
+  computeVehicleMobility,
+  computeWaveConfig,
+  isProjectileBlockedByWorld,
+} from '../js/logic.js';
 import { CURRENT_SAVE_SCHEMA_VERSION, sanitizeAndMigrateSave } from '../js/storage.js';
 import {
   applyXpGain,
@@ -49,7 +57,7 @@ test('getUpgradeCost returns null when max level reached', () => {
   const lvl0 = getUpgradeCost('attack', 0);
   const lvl1 = getUpgradeCost('attack', 1);
   assert.ok(lvl1 > lvl0);
-  assert.equal(getUpgradeCost('attack', 6), null);
+  assert.equal(getUpgradeCost('attack', 99), null);
 });
 
 test('resolveCircleCollisions clamps bounds and pushes out of pillars', () => {
@@ -213,4 +221,40 @@ test('sanitizeAndMigrateSave partially recovers valid fields and clamps bad valu
   assert.equal(res.data.selectedHeroKey, 'soldier');
   assert.equal(res.data.lightingMode, 'day');
   assert.ok(res.warnings.length >= 4);
+});
+
+test('compareSemver orders versions accurately', () => {
+  assert.equal(compareSemver('4.0.0', '3.2.0'), 1);
+  assert.equal(compareSemver('3.2.0', '3.2.0'), 0);
+  assert.equal(compareSemver('3.1.9', '3.2.0'), -1);
+});
+
+test('computeWaveConfig scales enemy count, HP, and spawns Boss every 3rd wave', () => {
+  const w1 = computeWaveConfig(1);
+  const w3 = computeWaveConfig(3);
+  assert.equal(w1.hasBoss, false);
+  assert.equal(w3.hasBoss, true);
+  assert.ok(w3.enemyCount > w1.enemyCount);
+  assert.ok(w3.enemyHp > w1.enemyHp);
+});
+
+test('computeEscalatingCost grows monotonically for infinite upgrades', () => {
+  const c0 = computeEscalatingCost(50, 0);
+  const c1 = computeEscalatingCost(50, 1);
+  const c5 = computeEscalatingCost(50, 5);
+  assert.ok(c1 > c0 && c5 > c1);
+});
+
+test('computeVehicleMobility degrades from normal to damaged to disabled to destroyed', () => {
+  assert.equal(computeVehicleMobility(100, 100), 'normal');
+  assert.equal(computeVehicleMobility(40, 100), 'damaged');
+  assert.equal(computeVehicleMobility(15, 100), 'disabled');
+  assert.equal(computeVehicleMobility(0, 100), 'destroyed');
+});
+
+test('computeArmorMitigation and computeMaxShield scale safely', () => {
+  assert.equal(computeArmorMitigation(0), 0);
+  assert.ok(computeArmorMitigation(5) > 0.25 && computeArmorMitigation(99) <= 0.72);
+  assert.equal(computeMaxShield(0), 0);
+  assert.equal(computeMaxShield(3), 105);
 });

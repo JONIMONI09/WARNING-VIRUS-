@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://api.github.com; font-src 'self'; object-src 'none'; base-uri 'self';">
   <title>Solaris Arena — 3D Superhero Open-World Sandbox</title>
-  <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/styles.css?v=4.0.0">
 </head>
 <body>
   <!-- Layer 1: 3D WebGL Canvas -->
@@ -74,6 +74,9 @@
           <div class="bar-track" aria-label="Health">
             <div class="bar-fill hp" id="bar-hp"></div>
           </div>
+          <div class="bar-track mini shield-track" aria-label="Energy Shield">
+            <div class="bar-fill shield" id="bar-shield"></div>
+          </div>
           <div class="bar-row-mini">
             <div class="bar-track mini" aria-label="Experience">
               <div class="bar-fill xp" id="bar-xp"></div>
@@ -86,6 +89,7 @@
       </div>
 
       <div class="hud-top-actions">
+        <div class="quest-pill wave-pill" id="hud-wave">Wave 1</div>
         <div class="quest-pill" id="hud-quest">Defeat 3 Bots (0/3)</div>
         <button id="btn-open-upgrades" type="button" class="hud-btn accent">Upgrades</button>
         <button id="btn-toggle-menu" type="button" class="hud-btn" aria-expanded="false" aria-controls="control-drawer">Menu</button>
@@ -161,8 +165,19 @@
         <div id="weapon-list" class="upgrade-list"></div>
       </div>
       <div class="drawer-section">
-        <div class="drawer-label">Superpowers</div>
+        <div class="drawer-label">Armor, Shield &amp; Powers (Infinite)</div>
         <div id="stat-upgrade-list" class="upgrade-list"></div>
+        <div class="btn-row ci-actions">
+          <button id="btn-buy-heal" type="button" class="chip-btn good">Medkit + Heal (35)</button>
+        </div>
+      </div>
+      <div class="drawer-section">
+        <div class="drawer-label">Vehicles, Crew &amp; Workshop</div>
+        <div id="vehicle-shop-list" class="upgrade-list"></div>
+      </div>
+      <div class="drawer-section">
+        <div class="drawer-label">Arenas &amp; Maps</div>
+        <div id="map-list" class="btn-row wrap"></div>
       </div>
     </aside>
 
@@ -178,7 +193,7 @@
     </div>
 
     <!-- Desktop PC Keybind Hint -->
-    <div class="pc-hints" aria-hidden="true">WASD Move · Space Jump · Click / F Shoot · Q Ultra · 1-4 Weapons · B Upgrades · Tab Ally · Esc Menu</div>
+    <div class="pc-hints" aria-hidden="true">WASD Move · Space Jump · Click/F Shoot · R Missiles · Q Ultra · V Vehicle · 1-4 Weapons · B Shop · Tab Ally</div>
 
     <!-- Bottom Touch Controls -->
     <div class="hud-bottom">
@@ -195,6 +210,10 @@
           <button id="btn-action-jump" type="button" class="action-btn jump">Jump</button>
         </div>
         <div class="action-row">
+          <button id="btn-action-missile" type="button" class="action-btn missile">Missiles (R)</button>
+          <button id="btn-action-vehicle" type="button" class="action-btn vehicle hidden">Enter (V)</button>
+        </div>
+        <div class="action-row">
           <button id="btn-action-attack" type="button" class="action-btn attack">Attack</button>
           <button id="btn-action-ultra" type="button" class="action-btn ultra" disabled>Ultra 0%</button>
         </div>
@@ -202,6 +221,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/main.js"></script>
+  <script type="module" src="js/main.js?v=4.0.0"></script>
 </body>
 </html>

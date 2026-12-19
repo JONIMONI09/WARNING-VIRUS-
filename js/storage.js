@@ -29,6 +29,9 @@ export function createDefaultSaveData() {
     botsDefeated: 0,
     crystalsCollected: 0,
     questStage: 0,
+    wave: 1,
+    crewLevel: 0,
+    mapId: 'solaris',
     x: 0,
     z: 0,
     lightingMode: 'day',
@@ -137,6 +140,8 @@ export function sanitizeAndMigrateSave(rawInput) {
     ['botsDefeated', 0, 999999, 'defeated bots'],
     ['crystalsCollected', 0, 999999, 'collected crystals'],
     ['questStage', 0, 3, 'quest stage'],
+    ['wave', 1, 999, 'wave'],
+    ['crewLevel', 0, 99, 'crew level'],
   ];
   for (const [key, min, max, label] of intSpecs) {
     if (key in payload) {
@@ -255,6 +260,15 @@ export function sanitizeAndMigrateSave(rawInput) {
   }
 
   // Settings
+  if ('mapId' in payload) {
+    if (typeof payload.mapId === 'string' && ['solaris', 'volcanic', 'arctic'].includes(payload.mapId)) {
+      data.mapId = payload.mapId;
+      recoveredCount += 1;
+    } else {
+      warnings.push('Unknown map ID; reset to Solaris Plaza.');
+    }
+  }
+
   if ('lightingMode' in payload) {
     if (typeof payload.lightingMode === 'string' && VALID_LIGHTING.has(payload.lightingMode)) {
       data.lightingMode = payload.lightingMode;

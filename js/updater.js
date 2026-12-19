@@ -1,5 +1,7 @@
 import { APP_BUILD_TIMESTAMP, APP_VERSION, REPO_SLUG } from './config.js';
-import { isNewerUpdate, isNewerVersionManifest } from './logic.js';
+import { compareSemver } from './logic.js';
+
+const RELOADED_VERSION_KEY = 'solaris_reloaded_version_v1';
 
 export class UpdateWatcher {
   constructor(onUpdateAvailable, onStatusChange) {
@@ -20,14 +22,43 @@ export class UpdateWatcher {
     this._onOnline = () => this.checkNow(false);
   }
 
+  _getReloadedVersion() {
+    try {
+      return window.sessionStorage.getItem(RELOADED_VERSION_KEY);
+    } catch {
+      return null;
+    }
+  }
+
+  markReloadedForLatest() {
+    const target = this.remoteManifest && this.remoteManifest.version
+      ? this.remoteManifest.version
+      : this.notifiedVersion;
+    if (!target) return;
+    try {
+      window.sessionStorage.setItem(RELOADED_VERSION_KEY, target);
+    } catch {
+      // Ignore storage failures
+    }
+  }
+
   async start() {
+    // If we already reloaded for the current APP_VERSION, clear the guard cleanly
+    const prevReload = this._getReloadedVersion();
+    if (prevReload && compareSemver(APP_VERSION, prevReload) >= 0) {
+      try {
+        window.sessionStorage.removeItem(RELOADED_VERSION_KEY);
+      } catch {
+        // Ignore
+      }
+    }
+
     this._emitStatus(`v${APP_VERSION} · Checking updates...`, 'neutral');
     await this.checkNow(false);
 
-    // Poll frequently (20s) so updates appear reliably while playing
     this.timerId = window.setInterval(() => {
       this.checkNow(false);
-    }, 20000);
+    }, 30000);
     document.addEventListener('visibilitychange', this._onVisibility);
     window.addEventListener('online', this._onOnline);
   }
@@ -50,11 +81,16 @@ export class UpdateWatcher {
   async forceCheck() {
     this._emitStatus(`v${APP_VERSION} · Checking...`, 'building');
     this.notifiedVersion = null;
+    try {
+      window.sessionStorage.removeItem(RELOADED_VERSION_KEY);
+    } catch {
+      // Ignore
+    }
     await this.checkNow(true);
   }
 
   async checkNow(manual = false) {
-    // 1. Check same-origin deployed version.json with cache-busting query param
+    // 1. Compare deployed version.json strictly by semver (> APP_VERSION)
     try {
       const verRes = await fetch(`version.json?cb=${Date.now()}`, {
         cache: 'no-store',
@@ -64,20 +100,21 @@ export class UpdateWatcher {
         const remoteManifest = await verRes.json();
         this.remoteManifest = remoteManifest;
 
-        const versionChanged =
-          remoteManifest.version && remoteManifest.version !== APP_VERSION;
-        const manifestNewer = isNewerVersionManifest(
-          this.localManifest,
-          remoteManifest
-        );
+        const remoteVer = typeof remoteManifest.version === 'string' ? remoteManifest.version : APP_VERSION;
+        const cmp = compareSemver(remoteVer, APP_VERSION);
 
-        if (versionChanged || manifestNewer) {
-          const targetKey = `${remoteManifest.version || ''}:${remoteManifest.buildTimestamp || ''}`;
-          this._emitStatus(`Update v${remoteManifest.version} Ready`, 'update');
-          if (this.notifiedVersion !== targetKey || manual) {
-            this.notifiedVersion = targetKey;
+        if (cmp > 0) {
+          const alreadyReloadedFor = this._getReloadedVersion();
+          if (alreadyReloadedFor === remoteVer && !manual) {
+            // Avoid infinite reload toast loop while CDN propagates cached ES modules
+            this._emitStatus(`v${APP_VERSION} · Propagating v${remoteVer}...`, 'building');
+            return;
+          }
+          this._emitStatus(`Update v${remoteVer} Ready`, 'update');
+          if (this.notifiedVersion !== remoteVer || manual) {
+            this.notifiedVersion = remoteVer;
             this.onUpdateAvailable(
-              `Update v${remoteManifest.version} is live! Reload to continue with the latest build.`
+              `Update v${remoteVer} is live! Click Reload & Continue to apply.`
             );
           }
           return;
@@ -90,7 +127,7 @@ export class UpdateWatcher {
       }
     }
 
-    // 2. Check public GitHub Actions CI run status on main
+    // 2. Check GitHub Actions CI status on main (informational, never loops toast)
     try {
       const apiUrl = `https://api.github.com/repos/${REPO_SLUG}/actions/runs?branch=main&per_page=1&t=${Date.now()}`;
       const ciRes = await fetch(apiUrl, { cache: 'no-store' });
@@ -112,24 +149,7 @@ export class UpdateWatcher {
       }
 
       if (latest.conclusion === 'success') {
-        if (
-          isNewerUpdate(
-            this.localManifest.buildTimestamp,
-            latest.updated_at || latest.created_at,
-            latest.conclusion
-          )
-        ) {
-          const targetKey = `ci:${latest.id}`;
-          this._emitStatus(`v${APP_VERSION} · New CI Build`, 'update');
-          if (this.notifiedVersion !== targetKey || manual) {
-            this.notifiedVersion = targetKey;
-            this.onUpdateAvailable(
-              'GitHub CI passed with a new live build! Reload to continue seamlessly.'
-            );
-          }
-        } else {
-          this._emitStatus(`v${APP_VERSION} · CI Green · Up to date`, 'ok');
-        }
+        this._emitStatus(`v${APP_VERSION} · CI Green · Up to date`, 'ok');
       } else {
         this._emitStatus(`v${APP_VERSION} · CI: ${latest.conclusion || 'unknown'}`, 'warn');
       }
@@ -139,9 +159,6 @@ export class UpdateWatcher {
   }
 }
 
-/**
- * Reloads the page bypassing browser HTTP cache so newly deployed assets load cleanly.
- */
 export function reloadWithCacheBust() {
   const url = new URL(window.location.href);
   url.searchParams.set('u', String(Date.now()));

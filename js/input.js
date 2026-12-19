@@ -95,6 +95,10 @@ export class InputController {
       this.attackQueued = true;
     } else if ((code === 'KeyU' || code === 'KeyQ') && !event.repeat) {
       this.ultraQueued = true;
+    } else if (code === 'KeyR' && !event.repeat && this.callbacks.onMissile) {
+      this.callbacks.onMissile();
+    } else if (code === 'KeyV' && !event.repeat && this.callbacks.onToggleVehicle) {
+      this.callbacks.onToggleVehicle();
     } else if (code === 'KeyE' && !event.repeat) {
       this.interactQueued = true;
     } else if (code === 'KeyC' && !event.repeat && this.callbacks.onToggleCamera) {

@@ -153,3 +153,49 @@ export function isProjectileBlockedByWorld(x, z, colliders, halfSize = ARENA_HAL
   }
   return false;
 }
+
+export function compareSemver(a, b) {
+  const pa = String(a || '0.0.0').split('.').map((n) => parseInt(n, 10) || 0);
+  const pb = String(b || '0.0.0').split('.').map((n) => parseInt(n, 10) || 0);
+  for (let i = 0; i < 3; i++) {
+    const diff = (pa[i] || 0) - (pb[i] || 0);
+    if (diff !== 0) return diff > 0 ? 1 : -1;
+  }
+  return 0;
+}
+
+export function computeWaveConfig(waveNumber) {
+  const wave = Math.max(1, Math.floor(Number(waveNumber) || 1));
+  const hasBoss = wave % 3 === 0;
+  const enemyCount = Math.min(10, 3 + Math.floor((wave - 1) * 0.8));
+  const enemyHp = Math.round(90 + (wave - 1) * 28);
+  const enemyDamage = Math.round(10 + (wave - 1) * 2.6);
+  const bossHp = Math.round(420 + wave * 120);
+  const bossDamage = Math.round(18 + wave * 4);
+  const missileChance = Math.min(0.65, Math.max(0, (wave - 1) * 0.14));
+  return { wave, hasBoss, enemyCount, enemyHp, enemyDamage, bossHp, bossDamage, missileChance };
+}
+
+export function computeEscalatingCost(baseCost, level = 0, multiplier = 1.42) {
+  const safeLvl = Math.max(0, Math.floor(Number(level) || 0));
+  return Math.round(baseCost * Math.pow(multiplier, safeLvl));
+}
+
+export function computeVehicleMobility(hp, maxHp) {
+  if (!Number.isFinite(hp) || hp <= 0) return 'destroyed';
+  const ratio = hp / Math.max(1, maxHp || 1);
+  if (ratio < 0.22) return 'disabled';
+  if (ratio < 0.52) return 'damaged';
+  return 'normal';
+}
+
+export function computeArmorMitigation(armorLevel = 0) {
+  const lvl = Math.max(0, Number(armorLevel) || 0);
+  // Diminishing returns capped at 72% damage reduction
+  return Math.min(0.72, 1 - 1 / (1 + lvl * 0.08));
+}
+
+export function computeMaxShield(shieldLevel = 0) {
+  const lvl = Math.max(0, Number(shieldLevel) || 0);
+  return lvl * 35;
+}
