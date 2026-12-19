@@ -5,14 +5,14 @@ export const BASE_JUMP_VELOCITY = 10.2;
 export const BASE_WALK_SPEED = 4.6;
 export const BASE_RUN_SPEED = 9.2;
 export const TURN_SPEED = 13.0;
-export const MAX_SQUAD_ALLIES = 12;
+export const MAX_SQUAD_ALLIES = 7;
 export const MAX_ENEMIES = 12;
 export const MAX_ACTIVE_CRYSTALS = 12;
 export const SPAWN_SHIELD_DURATION = 3.0;
 
 export const REPO_SLUG = 'JONIMONI09/solaris-arena-3d';
-export const APP_VERSION = '7.2.0';
-export const APP_BUILD_TIMESTAMP = '2026-12-19T15:30:00Z';
+export const APP_VERSION = '7.3.0';
+export const APP_BUILD_TIMESTAMP = '2026-12-19T15:39:00Z';
 
 export const GRAPHICS_PRESETS = {
   low: {

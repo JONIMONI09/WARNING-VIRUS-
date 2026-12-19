@@ -1,5 +1,15 @@
 # Solaris Arena 3D — Project TODO & Audit
 
+## Completed (v7.3.0)
+
+- [x] Fix **duplicate `maxHp: 260` bug** in `js/world.js` that silently overwrote `25,000,000,000` tower HP on map changes
+- [x] Fix **40+ entity lag pileup** seen in screenshot: dispose & splice dead enemy meshes immediately, cap live enemies strictly at `MAX_ENEMIES = 12`, and guarantee minimum 3 live enemies
+- [x] Enforce strict **7-ally team cap (`MAX_SQUAD_ALLIES = 7`)** on both squad recruiting and Daemon infection
+- [x] Rebalance **Daemon spread chance** (`14%–42%`) and raise **Bodyguard base cost to 2,500 Shards** (`2.4x` scaling)
+- [x] Add **Multi-Boss waves** (`bossCount`: 1 at Wave 3, 2 at Wave 6, 3 at Wave 9+) featuring the **Giant Rocket Mech** with dual shoulder missile pods
+- [x] Add **PC Pointer Lock** (`requestPointerLock()` on canvas click; `Esc` releases automatically)
+- [x] Stamp all 22 internal ES module imports and `index.html` with `?v=7.3.0`
+
 ## Completed (v7.2.0)
 
 - [x] Hide underlying humanoid **T-pose** mesh on **`DEMON EYE`** boss — now displays only the giant glowing floating eye sphere + golden ring

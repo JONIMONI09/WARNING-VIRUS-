@@ -6,7 +6,7 @@ import {
   PLAYER_RADIUS,
   STAT_UPGRADES,
   WEAPON_TIERS,
-} from './config.js?v=7.2.0';
+} from './config.js?v=7.3.0';
 
 export function xpForLevel(level) {
   const safeLevel = Math.max(1, Math.floor(level));
@@ -167,13 +167,14 @@ export function compareSemver(a, b) {
 export function computeWaveConfig(waveNumber) {
   const wave = Math.max(1, Math.floor(Number(waveNumber) || 1));
   const hasBoss = wave % 3 === 0;
+  const bossCount = hasBoss ? Math.min(3, Math.floor(wave / 3)) : 0;
   const enemyCount = Math.min(12, 4 + Math.floor((wave - 1) * 1.1));
   const enemyHp = Math.round(90 + (wave - 1) * 28);
   const enemyDamage = Math.round(10 + (wave - 1) * 2.6);
   const bossHp = Math.round(420 + wave * 120);
   const bossDamage = Math.round(18 + wave * 4);
   const missileChance = Math.min(0.65, Math.max(0, (wave - 1) * 0.14));
-  return { wave, hasBoss, enemyCount, enemyHp, enemyDamage, bossHp, bossDamage, missileChance };
+  return { wave, hasBoss, bossCount, enemyCount, enemyHp, enemyDamage, bossHp, bossDamage, missileChance };
 }
 
 export function computeEscalatingCost(baseCost, level = 0, multiplier = 1.42) {
@@ -363,8 +364,8 @@ export function computeDaemonSpreadChance(distance, maxRadius = 11.5) {
   const d = Math.max(0, Number(distance) || 0);
   if (d >= maxRadius) return 0;
   const closeness = 1 - d / maxRadius;
-  // Variable spread chance between 28% at the edge and 88% up close
-  return Math.max(0.28, Math.min(0.88, 0.28 + closeness * 0.6));
+  // Balanced spread chance between 14% at the edge and 42% up close
+  return Math.max(0.14, Math.min(0.42, 0.14 + closeness * 0.28));
 }
 
 export function computeScaledEnemyStats(wave = 1, heroLevel = 1, weaponTier = 1, upgradeTotal = 0) {

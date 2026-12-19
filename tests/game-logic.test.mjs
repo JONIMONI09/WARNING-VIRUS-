@@ -389,7 +389,7 @@ test('computeMoneyGain and computeBodyguardBenefit scale properly', () => {
 });
 
 test('v6.0.0 includes OP Tier 5/6 weapons and raised squad cap', () => {
-  assert.ok(MAX_SQUAD_ALLIES >= 12);
+  assert.equal(MAX_SQUAD_ALLIES, 7);
   const daemon = WEAPON_TIERS.find((w) => w.id === 'daemon_reaper');
   assert.ok(daemon && daemon.lifesteal > 0 && daemon.mindControl === true);
 });
@@ -452,7 +452,7 @@ test('v7.0.0 persists ownedVehicles and enforces 200k Demon Eye weapon lock & 25
 test('v7.2.0 daemon spread chance, enemy power scaling & unit separation', () => {
   const close = computeDaemonSpreadChance(1, 11.5);
   const far = computeDaemonSpreadChance(10, 11.5);
-  assert.ok(close > far && close <= 0.88 && far >= 0.28);
+  assert.ok(close > far && close <= 0.42 && far >= 0.14);
   assert.equal(computeDaemonSpreadChance(15, 11.5), 0);
 
   const weak = computeScaledEnemyStats(1, 1, 1, 0);
@@ -464,4 +464,12 @@ test('v7.2.0 daemon spread chance, enemy power scaling & unit separation', () =>
   const b = { x: 0.4, z: 0 };
   assert.equal(separateCharacterPair(a, b, 1.65), true);
   assert.ok(Math.hypot(b.x - a.x, b.z - a.z) >= 1.64);
+});
+
+test('v7.3.0 enforces no duplicate maxHp:260 in world.js and spawns multiple bosses at higher waves', () => {
+  const worldText = readFileSync(new URL('../js/world.js', import.meta.url), 'utf8');
+  assert.ok(!worldText.includes('maxHp: 260'), 'Duplicate maxHp: 260 must not exist in world.js');
+  assert.equal(computeWaveConfig(3).bossCount, 1);
+  assert.equal(computeWaveConfig(6).bossCount, 2);
+  assert.equal(computeWaveConfig(9).bossCount, 3);
 });

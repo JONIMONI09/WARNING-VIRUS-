@@ -15,7 +15,7 @@ import {
   STORY_CHAPTERS,
   VEHICLE_SHOP,
   WEAPON_TIERS,
-} from './config.js?v=7.2.0';
+} from './config.js?v=7.3.0';
 import {
   applyXpGain,
   assignDistinctMissileTargets,
@@ -41,15 +41,15 @@ import {
   isSimulationActive,
   shouldTriggerGroundSlam,
   xpForLevel,
-} from './logic.js?v=7.2.0';
-import { buildWorld } from './world.js?v=7.2.0';
-import { HumanCharacter } from './character.js?v=7.2.0';
-import { ArenaVehicle } from './vehicles.js?v=7.2.0';
-import { installGlobalErrorLogging, logger } from './logger.js?v=7.2.0';
-import { MechanicalPet } from './pets.js?v=7.2.0';
-import { InputController } from './input.js?v=7.2.0';
-import { sfx } from './audio.js?v=7.2.0';
-import { UpdateWatcher, reloadWithCacheBust } from './updater.js?v=7.2.0';
+} from './logic.js?v=7.3.0';
+import { buildWorld } from './world.js?v=7.3.0';
+import { HumanCharacter } from './character.js?v=7.3.0';
+import { ArenaVehicle } from './vehicles.js?v=7.3.0';
+import { installGlobalErrorLogging, logger } from './logger.js?v=7.3.0';
+import { MechanicalPet } from './pets.js?v=7.3.0';
+import { InputController } from './input.js?v=7.3.0';
+import { sfx } from './audio.js?v=7.3.0';
+import { UpdateWatcher, reloadWithCacheBust } from './updater.js?v=7.3.0';
 import {
   MAX_IMPORT_BYTES,
   buildSaveEnvelope,
@@ -58,7 +58,7 @@ import {
   loadGameFromBrowser,
   sanitizeAndMigrateSave,
   saveGameToBrowser,
-} from './storage.js?v=7.2.0';
+} from './storage.js?v=7.3.0';
 
 installGlobalErrorLogging();
 const isDesktopClient = typeof window !== 'undefined'
@@ -67,6 +67,14 @@ const isDesktopClient = typeof window !== 'undefined'
   && (navigator.maxTouchPoints || 0) === 0;
 if (typeof document !== 'undefined' && isDesktopClient) {
   document.body.classList.add('is-desktop');
+  dom.canvas.addEventListener('click', () => {
+    if (state.started && document.pointerLockElement !== dom.canvas && dom.upgradeDrawer.classList.contains('hidden') && dom.drawer.classList.contains('hidden') && dom.mainMenu.classList.contains('hidden')) {
+      try { dom.canvas.requestPointerLock(); } catch { /* ignore */ }
+    }
+  });
+  document.addEventListener('pointerlockchange', () => {
+    logger.debug('Input', document.pointerLockElement === dom.canvas ? 'Mouse pointer locked' : 'Mouse pointer released (Esc)');
+  });
 }
 logger.info('Boot', `Starting Solaris Arena v${APP_VERSION}`, { isDesktopClient });
 
@@ -294,6 +302,7 @@ function isDaemonActive() {
 function infectWithDaemon(target) {
   if (!target || !target.alive || target.isBoss || target.team === 'hero' || target.team === 'mentor') return false;
   if (target.daemonInfected) return false;
+  if (countByTeam('ally') >= MAX_SQUAD_ALLIES) return false;
   target.team = 'ally';
   target.daemonInfected = true;
   target.charmedTimer = 9.0;
@@ -779,7 +788,7 @@ async function spawnDemonEyeBoss(x, z) {
 async function spawnWaveEnemies(waveNum) {
   const cfg = computeWaveConfig(waveNum);
   const currentAlive = countByTeam('enemy');
-  const needed = Math.max(0, cfg.enemyCount - currentAlive);
+  const needed = Math.max(0, Math.min(MAX_ENEMIES, cfg.enemyCount) - currentAlive);
 
   for (let i = 0; i < needed; i++) {
     const angle = Math.random() * Math.PI * 2;
@@ -798,23 +807,38 @@ async function spawnWaveEnemies(waveNum) {
     state.characters.push(bot);
   }
 
-  if (cfg.hasBoss && !state.characters.some((c) => c.alive && c.isBoss)) {
-    state.npcCounter += 1;
-    const boss = await HumanCharacter.create('soldier', {
-      name: `MEGA TITAN BOSS W${waveNum}`,
-      team: 'enemy',
-      maxHp: Math.round(cfg.bossHp * 1.45),
-      weaponId: 'starbreaker',
-      x: 0,
-      z: -32,
-    });
-    boss.isBoss = true;
-    boss.bossSpecialTimer = 4.0;
-    boss.bossAttackCycle = 0;
-    boss.root.scale.setScalar(2.05);
-    scene.add(boss.root);
-    state.characters.push(boss);
-    showEventBanner(`MEGA TITAN BOSS: WAVE ${waveNum}!`);
+  const aliveBosses = state.characters.filter((c) => c.alive && c.isBoss).length;
+  const targetBosses = cfg.bossCount || (cfg.hasBoss ? 1 : 0);
+  if (cfg.hasBoss && aliveBosses < targetBosses) {
+    for (let bi = aliveBosses; bi < targetBosses; bi++) {
+      state.npcCounter += 1;
+      const bx = (bi - (targetBosses - 1) * 0.5) * 14;
+      const boss = await HumanCharacter.create(bi % 2 === 0 ? 'soldier' : 'xbot', {
+        name: bi % 2 === 1 ? `GIANT ROCKET MECH W${waveNum}` : `MEGA TITAN BOSS W${waveNum}`,
+        team: 'enemy',
+        maxHp: Math.round(cfg.bossHp * (1.45 + bi * 0.25)),
+        weaponId: waveNum >= 6 ? 'void_sovereign' : 'starbreaker',
+        x: bx,
+        z: -32,
+      });
+      boss.isBoss = true;
+      boss.bossSpecialTimer = 3.5 + bi * 1.2;
+      boss.bossAttackCycle = bi % 3;
+      boss.root.scale.setScalar(bi % 2 === 1 ? 2.45 : 2.05);
+      // Giant Rocket Mech gets dual glowing shoulder missile pods!
+      if (bi % 2 === 1) {
+        const podGeo = new THREE.BoxGeometry(0.42, 0.55, 0.72);
+        const podMat = new THREE.MeshBasicMaterial({ color: 0xf97316 });
+        const podL = new THREE.Mesh(podGeo, podMat);
+        podL.position.set(-0.55, 1.45, 0);
+        const podR = podL.clone();
+        podR.position.x = 0.55;
+        boss.root.add(podL, podR);
+      }
+      scene.add(boss.root);
+      state.characters.push(boss);
+    }
+    showEventBanner(`${targetBosses} BOSS${targetBosses > 1 ? 'ES' : ''} INCOMING: WAVE ${waveNum}!`);
   }
 }
 
@@ -1081,7 +1105,7 @@ function renderBodyguardShop() {
   dom.bodyguardShopList.textContent = '';
   const maxGuards = 6;
   const cur = state.bodyguards.length;
-  const cost = Math.round(260 * Math.pow(1.95, cur));
+  const cost = Math.round(2500 * Math.pow(2.4, cur));
 
   const row = document.createElement('div');
   row.className = 'upgrade-item';
@@ -1389,13 +1413,19 @@ function handleEnemyDefeated(enemy) {
     showEventBanner(`WAVE ${state.wave} START!`);
     spawnWaveEnemies(state.wave);
   } else {
+    // Cleanly remove & dispose dead enemy so state.characters never piles up & lags!
+    const deadIdx = state.characters.indexOf(enemy);
+    if (deadIdx >= 0 && !enemy.isPlayer && !enemy.isBodyguard) {
+      scene.remove(enemy.root);
+      if (enemy.dispose) enemy.dispose();
+      state.characters.splice(deadIdx, 1);
+    }
     window.setTimeout(() => {
-      if (enemy.isBoss) return;
-      const angle = Math.random() * Math.PI * 2;
-      const dist = 28 + Math.random() * 24;
-      enemy.resetPose(Math.cos(angle) * dist, Math.sin(angle) * dist);
+      if (countByTeam('enemy') < Math.min(MAX_ENEMIES, computeWaveConfig(state.wave).enemyCount)) {
+        spawnRogueBot().catch(() => {});
+      }
       updateHud();
-    }, 3500);
+    }, 2200);
   }
 }
 
@@ -2973,6 +3003,15 @@ function animate(now) {
         fireMissileSalvo(ch, false);
         showEventBanner('MEGA BOSS MISSILE BARRAGE!');
       }
+    }
+  }
+
+  // Ensure arena always maintains enemies (never empty) without exceeding MAX_ENEMIES lag cap
+  if (hero && hero.alive && Math.floor(elapsed * 2) % 6 === 0 && !state._spawningCheck) {
+    const liveE = countByTeam('enemy');
+    if (liveE < 3) {
+      state._spawningCheck = true;
+      spawnWaveEnemies(state.wave).finally(() => { state._spawningCheck = false; });
     }
   }
 
