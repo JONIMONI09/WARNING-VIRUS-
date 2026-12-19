@@ -6,7 +6,7 @@ import {
   PLAYER_RADIUS,
   STAT_UPGRADES,
   WEAPON_TIERS,
-} from './config.js';
+} from './config.js?v=5.1.0';
 
 export function xpForLevel(level) {
   const safeLevel = Math.max(1, Math.floor(level));
@@ -198,4 +198,11 @@ export function computeArmorMitigation(armorLevel = 0) {
 export function computeMaxShield(shieldLevel = 0) {
   const lvl = Math.max(0, Number(shieldLevel) || 0);
   return lvl * 35;
+}
+
+export function clampVehicleSpawnPosition(x, z, colliders = [], halfSize = ARENA_HALF_SIZE, margin = 8) {
+  const safeHalf = Math.max(8, halfSize - margin);
+  const clampedX = Math.max(-safeHalf, Math.min(safeHalf, Number.isFinite(x) ? x : 0));
+  const clampedZ = Math.max(-safeHalf, Math.min(safeHalf, Number.isFinite(z) ? z : 0));
+  return resolveCircleCollisions(clampedX, clampedZ, 2.2, colliders, safeHalf);
 }

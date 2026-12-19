@@ -1,6 +1,8 @@
 import * as THREE from '../vendor/three/three.module.js';
 import { OrbitControls } from '../vendor/three/OrbitControls.js';
 import {
+  APP_VERSION,
+  ARENA_HALF_SIZE,
   CHARACTER_CATALOG,
   DIALOGUE_LINES,
   GRAPHICS_PRESETS,
@@ -11,10 +13,11 @@ import {
   STORY_CHAPTERS,
   VEHICLE_SHOP,
   WEAPON_TIERS,
-} from './config.js';
+} from './config.js?v=5.1.0';
 import {
   applyXpGain,
   canUnitDamage,
+  clampVehicleSpawnPosition,
   computeArmorMitigation,
   computeEscalatingCost,
   computeHeroStats,
@@ -25,14 +28,15 @@ import {
   isSimulationActive,
   shouldTriggerGroundSlam,
   xpForLevel,
-} from './logic.js';
-import { buildWorld } from './world.js';
-import { HumanCharacter } from './character.js';
-import { ArenaVehicle } from './vehicles.js';
-import { MechanicalPet } from './pets.js';
-import { InputController } from './input.js';
-import { sfx } from './audio.js';
-import { UpdateWatcher, reloadWithCacheBust } from './updater.js';
+} from './logic.js?v=5.1.0';
+import { buildWorld } from './world.js?v=5.1.0';
+import { HumanCharacter } from './character.js?v=5.1.0';
+import { ArenaVehicle } from './vehicles.js?v=5.1.0';
+import { installGlobalErrorLogging, logger } from './logger.js?v=5.1.0';
+import { MechanicalPet } from './pets.js?v=5.1.0';
+import { InputController } from './input.js?v=5.1.0';
+import { sfx } from './audio.js?v=5.1.0';
+import { UpdateWatcher, reloadWithCacheBust } from './updater.js?v=5.1.0';
 import {
   MAX_IMPORT_BYTES,
   buildSaveEnvelope,
@@ -41,7 +45,10 @@ import {
   loadGameFromBrowser,
   sanitizeAndMigrateSave,
   saveGameToBrowser,
-} from './storage.js';
+} from './storage.js?v=5.1.0';
+
+installGlobalErrorLogging();
+logger.info('Boot', `Starting Solaris Arena v${APP_VERSION}`);
 
 const dom = {
   canvas: document.getElementById('scene-canvas'),
@@ -128,6 +135,7 @@ const dom = {
 };
 
 function showError(msg) {
+  logger.error('UI', msg);
   dom.errorText.textContent = msg;
   dom.errorBanner.classList.remove('hidden');
 }
@@ -803,12 +811,14 @@ function renderVehicleAndMapShop() {
           if (state.shards < v.cost) return;
           state.shards -= v.cost;
           const hero = getHero();
-          const veh = new ArenaVehicle(v.id, {
-            x: (hero ? hero.position.x : 0) + (v.id === 'jet' ? -5.5 : 5.5),
-            z: (hero ? hero.position.z : 0) + 4,
-          });
+          const rawX = (hero ? hero.position.x : 0) + (v.id === 'jet' ? -5.5 : 5.5);
+          const rawZ = (hero ? hero.position.z : 0) + 4;
+          const safe = clampVehicleSpawnPosition(rawX, rawZ, world.colliders, ARENA_HALF_SIZE, 8);
+          const veh = new ArenaVehicle(v.id, { x: safe.x, z: safe.z });
+          veh.stowed = false;
           scene.add(veh.root);
           state.vehicles.push(veh);
+          logger.info('Vehicle', `Purchased and spawned ${v.name}`, { x: safe.x.toFixed(1), z: safe.z.toFixed(1) });
           sfx.playUpgrade();
           showEventBanner(`${v.name.toUpperCase()} DELIVERED!`);
           renderVehicleAndMapShop();
@@ -842,6 +852,34 @@ function renderVehicleAndMapShop() {
         });
       }
       row.append(info, btn);
+      if (owned && owned.alive) {
+        const callBtn = document.createElement('button');
+        callBtn.type = 'button';
+        callBtn.className = 'upgrade-buy-btn';
+        callBtn.textContent = owned.stowed ? 'Call' : 'Despawn';
+        callBtn.addEventListener('click', () => {
+          if (owned.stowed) {
+            const hero = getHero();
+            const rawX = (hero ? hero.position.x : 0) + (v.id === 'jet' ? -5.0 : 5.0);
+            const rawZ = (hero ? hero.position.z : 0) + 3.5;
+            const safe = clampVehicleSpawnPosition(rawX, rawZ, world.colliders, ARENA_HALF_SIZE, 8);
+            owned.position.set(safe.x, owned.type === 'jet' ? 1.2 : 0, safe.z);
+            owned.root.visible = true;
+            owned.stowed = false;
+            logger.info('Vehicle', `Recalled ${owned.name}`, { x: safe.x.toFixed(1), z: safe.z.toFixed(1) });
+            showEventBanner(`${owned.name.toUpperCase()} ARRIVED!`);
+          } else {
+            if (state.activeVehicle === owned) toggleVehicleEntry();
+            owned.root.visible = false;
+            owned.stowed = true;
+            logger.info('Vehicle', `Despawned ${owned.name}`);
+            showEventBanner(`${owned.name.toUpperCase()} STOWED`);
+          }
+          renderVehicleAndMapShop();
+          updateHud();
+        });
+        row.appendChild(callBtn);
+      }
       dom.vehicleShopList.appendChild(row);
     }
   }
@@ -1332,6 +1370,7 @@ let autoSaveTimer = null;
 function captureCurrentSaveData() {
   const hero = getHero();
   return {
+    version: APP_VERSION,
     started: state.started,
     selectedHeroKey: hero ? hero.spec.id : state.selectedHeroKey,
     level: state.level,
@@ -1717,9 +1756,11 @@ window.__APP_DEBUG__ = {
       dialogueOpen: !dom.dialogueCard.classList.contains('hidden'),
     }),
   }),
+  getLogs: () => logger.getLogs(),
 };
 
 async function init() {
+  logger.info('Init', 'Initializing save state, world, and rigged models');
   const rawSession = loadAndClearResumeState();
   let initialData = null;
   if (rawSession) {
@@ -1739,6 +1780,7 @@ async function init() {
     if (saved.status === 'ok' && saved.data) {
       initialData = saved.data;
       applySaveDataToState(initialData, false);
+      logger.info('Save', 'Loaded browser save cleanly', { level: initialData.level, shards: initialData.shards, wave: initialData.wave });
       setSaveStatus(`Loaded save (Lv.${initialData.level} · ${initialData.shards} Shards)`);
     } else if (saved.status === 'partial' && saved.data) {
       initialData = saved.data;
@@ -1818,9 +1860,12 @@ async function init() {
     updateHud();
     dom.loadingOverlay.classList.add('hidden');
   } catch (err) {
+    logger.error('Init', 'Failed to initialize 3D Arena', err && err.stack ? err.stack : String(err));
     dom.loadingTitle.textContent = 'Load Error';
     dom.loadingDetail.textContent = err.message;
     showError(`3D Arena failed to start: ${err.message}`);
+  } finally {
+    dom.loadingOverlay.classList.add('hidden');
   }
 }
 
@@ -1880,9 +1925,19 @@ function animate(now) {
   let closestVeh = null;
   let closestVehDist = 5.2;
   for (const v of state.vehicles) {
+    if (v.stowed) {
+      v.root.visible = false;
+      continue;
+    }
     v.updateVisuals(dt, elapsed, camera);
     if (v.alive && v !== state.activeVehicle && hero) {
       const vd = Math.hypot(v.position.x - hero.position.x, v.position.z - hero.position.z);
+      if (vd > 44) {
+        v.stowed = true;
+        v.root.visible = false;
+        logger.debug('Vehicle', `Auto-despawned distant ${v.name}`, { distance: vd.toFixed(1) });
+        continue;
+      }
       if (vd < closestVehDist) {
         closestVehDist = vd;
         closestVeh = v;
@@ -1944,7 +1999,7 @@ function animate(now) {
         v.root.rotation.y = v.yaw;
         v.position.x += nx * vSpd * dt;
         v.position.z += nz * vSpd * dt;
-        const limit = 70;
+        const limit = ARENA_HALF_SIZE - 4;
         v.position.x = Math.max(-limit, Math.min(limit, v.position.x));
         v.position.z = Math.max(-limit, Math.min(limit, v.position.z));
       }

@@ -1,5 +1,14 @@
 # Solaris Arena 3D — Project TODO & Audit
 
+## Completed (v5.1.0)
+
+- [x] Fix fatal ES module stale-cache `SyntaxError` (`STORY_CHAPTERS` missing from cached `js/config.js`) by stamping all 22 internal `from './*.js'` imports with `?v=5.1.0`
+- [x] Add automated regression test ensuring every internal ES module import and `index.html` asset carries `?v=<APP_VERSION>`
+- [x] Fix vehicles spawning outside the arena (`clampVehicleSpawnPosition`) and enforce `ARENA_HALF_SIZE - 4` driving bounds
+- [x] Add vehicle **Despawn / Call** lifecycle in shop + automatic despawn when parked > 44 m away from hero
+- [x] Add structured English console logger (`js/logger.js`) with ISO timestamps, 200-entry ring buffer (`window.__APP_DEBUG__.getLogs()`), and global error/rejection handlers
+- [x] Guarantee `#loading-overlay` closes in `init()` `finally` block so the game never hangs indefinitely on errors
+
 ## Completed (v5.0.0)
 
 - [x] Fix bogus lingering save-recovery red banner on reload (`buildSaveEnvelope` in `saveResumeState()` + `silentLegacy: true` for internal session resume)

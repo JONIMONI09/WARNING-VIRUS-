@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { APP_VERSION, REPO_SLUG, STORY_CHAPTERS } from '../js/config.js';
+import { readdirSync, readFileSync } from 'node:fs';
+import { APP_VERSION, ARENA_HALF_SIZE, REPO_SLUG, STORY_CHAPTERS } from '../js/config.js';
+import { logger } from '../js/logger.js';
 import {
   compareSemver,
   computeArmorMitigation,
@@ -14,6 +16,7 @@ import { CURRENT_SAVE_SCHEMA_VERSION, sanitizeAndMigrateSave } from '../js/stora
 import {
   applyXpGain,
   canUnitDamage,
+  clampVehicleSpawnPosition,
   computeHeroStats,
   getUpgradeCost,
   isNewerUpdate,
@@ -282,4 +285,43 @@ test('STORY_CHAPTERS defines 6 progressive tutorial chapters with positive Shard
     assert.ok(ch.id && ch.title && ch.prompt);
     assert.ok(ch.rewardShards > 0);
   }
+});
+
+test('all internal ES module imports carry matching ?v=APP_VERSION cache-bust query', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.ok(html.includes(`css/styles.css?v=${APP_VERSION}`), 'index.html CSS cache-bust mismatch');
+  assert.ok(html.includes(`js/main.js?v=${APP_VERSION}`), 'index.html main.js cache-bust mismatch');
+
+  const jsDir = new URL('../js/', import.meta.url);
+  for (const name of readdirSync(jsDir)) {
+    if (!name.endsWith('.js')) continue;
+    const text = readFileSync(new URL(name, jsDir), 'utf8');
+    const matches = [...text.matchAll(/from '\.\/([^']+)'/g)];
+    for (const m of matches) {
+      assert.ok(
+        m[1].endsWith(`?v=${APP_VERSION}`),
+        `${name} has unversioned/stale import './${m[1]}' (expected ?v=${APP_VERSION})`
+      );
+    }
+  }
+});
+
+test('clampVehicleSpawnPosition keeps vehicles strictly inside arena bounds and outside pillars', () => {
+  const pillars = [{ x: 10, z: 10, r: 2.5 }];
+  const out = clampVehicleSpawnPosition(150, -140, pillars, ARENA_HALF_SIZE, 8);
+  assert.ok(Math.abs(out.x) <= ARENA_HALF_SIZE - 8);
+  assert.ok(Math.abs(out.z) <= ARENA_HALF_SIZE - 8);
+  const near = clampVehicleSpawnPosition(10.5, 10.5, pillars, ARENA_HALF_SIZE, 8);
+  assert.ok(Math.hypot(near.x - 10, near.z - 10) >= 4.6);
+});
+
+test('logger records structured ISO-timestamped entries in ring buffer', () => {
+  logger.clear();
+  logger.info('TestScope', 'Structured log check', { ok: true });
+  const logs = logger.getLogs();
+  assert.equal(logs.length, 1);
+  assert.equal(logs[0].level, 'INFO');
+  assert.equal(logs[0].scope, 'TestScope');
+  assert.match(logs[0].ts, /^\d{4}-\d{2}-\d{2}T/);
+  logger.clear();
 });
