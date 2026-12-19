@@ -1,16 +1,24 @@
 # Solaris Arena 3D — Project TODO & Audit
 
+## Completed (v5.0.0)
+
+- [x] Fix bogus lingering save-recovery red banner on reload (`buildSaveEnvelope` in `saveResumeState()` + `silentLegacy: true` for internal session resume)
+- [x] Add rigged **Mechanical Pet (`Bolt-9`)** using `assets/models/RobotExpressive.glb` (14 rigged animations, auto-follow, auto-attack, energy drain, fatigue `Sitting` alert at `<= 15%`, Feed Pet food recharge, and escalating upgrades)
+- [x] Add **6-Chapter Interactive Story Tutorial (`STORY_CHAPTERS`)** with live objective banner, Shard rewards, Skip button, and persistent `storyStep` save field
+- [x] Escalate enemy firepower, weapon tiers by wave (`plasma_rifle` -> `ion_cannon` -> `starbreaker`), and upgrade wave 3/6/9 boss into **Mega Titan Boss** (2.05x scale, 1.45x boss HP, triple missile barrages)
+- [x] Extend save schema sanitization & unit tests for `petOwned`, `petLevel`, `petEnergy`, `storyStep`, and `silentLegacy`
+
 ## Completed (v4.0.0)
 
 - [x] Fix infinite Reload & Continue update toast loop (`compareSemver` + `sessionStorage` reload guard + `?v=4.0.0` cache-busting)
 - [x] Fix weapon hand orientation in `Soldier.glb` and `Xbot.glb` (`handSocket` flipped `+X` rotation so barrels point forward instead of down)
-- [x] Add escalating Wave system (`computeWaveConfig`) with scaling enemy count, HP, damage, and **Titan Boss every 3rd wave**
+- [x] Add escalating Wave system (`computeWaveConfig`) with scaling enemy count, HP, damage, and Boss every 3rd wave
 - [x] Add smart enemy missile attacks at Wave 2+ and Boss missile salvos
 - [x] Add player **Homing Missile Salvo** (`R` key or HUD button)
 - [x] Add **Destructible Collapsing Towers** (bullets/missiles/Ultra destroy towers, clear colliders, trigger shockwaves + Shards)
-- [x] Add **Vehicles (`js/vehicles.js`)**: buyable **Vanguard Rover** and **Solaris Sky Jet** with **visual damage, mobility degradation (damaged/disabled), repair, and individual part durability upgrades**
+- [x] Add **Vehicles (`js/vehicles.js`)**: buyable **Vanguard Rover** and **Solaris Sky Jet** with visual damage, mobility degradation, repair, and part durability upgrades
 - [x] Add **Crew Upgrades** (escalating infinite cost boosting squad & vehicle effectiveness)
-- [x] Add **Bulletproof Armor** damage reduction, **Regenerating Energy Shield** bar, collectible **Medkits**, and shop **Buy Medkit** button
+- [x] Add **Bulletproof Armor**, **Regenerating Energy Shield** bar, collectible **Medkits**, and **Buy Medkit** button
 - [x] Add **3 Selectable Maps**: Solaris Plaza, Volcanic Foundry, Arctic Citadel
 - [x] Add **Persistent Browser Save (`localStorage`)**, **JSON Export/Import**, **Graceful Partial Recovery**, and **64 KB safety cap**
 - [x] Full PC controls (`WASD`, `Space`, `Left Click`/`F`, `R`, `Q`/`U`, `V`, `1-4`, `B`, `Tab`, `Esc`) + mobile touch HUD

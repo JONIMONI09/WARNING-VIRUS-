@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { APP_VERSION, REPO_SLUG } from '../js/config.js';
+import { APP_VERSION, REPO_SLUG, STORY_CHAPTERS } from '../js/config.js';
 import {
   compareSemver,
   computeArmorMitigation,
@@ -257,4 +257,29 @@ test('computeArmorMitigation and computeMaxShield scale safely', () => {
   assert.ok(computeArmorMitigation(5) > 0.25 && computeArmorMitigation(99) <= 0.72);
   assert.equal(computeMaxShield(0), 0);
   assert.equal(computeMaxShield(3), 105);
+});
+
+test('sanitizeAndMigrateSave silentLegacy suppresses bogus warning for valid flat resume state', () => {
+  const res = sanitizeAndMigrateSave({
+    level: 3,
+    shards: 220,
+    petOwned: true,
+    petLevel: 2,
+    petEnergy: 64.5,
+    storyStep: 4,
+  }, { silentLegacy: true });
+  assert.equal(res.status, 'ok');
+  assert.equal(res.warnings.length, 0);
+  assert.equal(res.data.petOwned, true);
+  assert.equal(res.data.petLevel, 2);
+  assert.equal(res.data.petEnergy, 64.5);
+  assert.equal(res.data.storyStep, 4);
+});
+
+test('STORY_CHAPTERS defines 6 progressive tutorial chapters with positive Shard rewards', () => {
+  assert.equal(STORY_CHAPTERS.length, 6);
+  for (const ch of STORY_CHAPTERS) {
+    assert.ok(ch.id && ch.title && ch.prompt);
+    assert.ok(ch.rewardShards > 0);
+  }
 });

@@ -10,8 +10,8 @@ export const MAX_ENEMIES = 6;
 export const MAX_ACTIVE_CRYSTALS = 12;
 
 export const REPO_SLUG = 'JONIMONI09/solaris-arena-3d';
-export const APP_VERSION = '4.0.0';
-export const APP_BUILD_TIMESTAMP = '2026-12-19T13:40:00Z';
+export const APP_VERSION = '5.0.0';
+export const APP_BUILD_TIMESTAMP = '2026-12-19T13:47:00Z';
 
 export const GRAPHICS_PRESETS = {
   low: {
@@ -280,4 +280,43 @@ export const MAP_CATALOG = [
 export const VEHICLE_SHOP = [
   { id: 'rover', name: 'Vanguard Rover', cost: 160, desc: 'Armored 4x4 with turret. Vulnerable engine & wheels.' },
   { id: 'jet', name: 'Solaris Sky Jet', cost: 340, desc: 'Fast flying fighter jet with twin cannons.' },
+];
+
+export const STORY_CHAPTERS = [
+  {
+    id: 'move',
+    title: 'Chapter 1: Awakening',
+    prompt: 'Move across Solaris Plaza using WASD or the joystick.',
+    rewardShards: 30,
+  },
+  {
+    id: 'shoot',
+    title: 'Chapter 2: First Strike',
+    prompt: 'Fire your weapon at the outer grid (Left Click / F).',
+    rewardShards: 35,
+  },
+  {
+    id: 'missile',
+    title: 'Chapter 3: Missile Barrage',
+    prompt: 'Launch a Homing Missile Salvo (press R or tap Missiles).',
+    rewardShards: 45,
+  },
+  {
+    id: 'jump',
+    title: 'Chapter 4: Sky Launch',
+    prompt: 'Press Space to jump (or step onto a green Jump Pad).',
+    rewardShards: 40,
+  },
+  {
+    id: 'pet',
+    title: 'Chapter 5: Mech Companion',
+    prompt: 'Open Shop (B) and recruit or feed your Bolt-9 Mech Pet!',
+    rewardShards: 60,
+  },
+  {
+    id: 'combat',
+    title: 'Chapter 6: Defend the Plaza',
+    prompt: 'Defeat 3 Rogue Bots to unlock full war escalation & Mega Bosses.',
+    rewardShards: 120,
+  },
 ];

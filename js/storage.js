@@ -32,6 +32,10 @@ export function createDefaultSaveData() {
     wave: 1,
     crewLevel: 0,
     mapId: 'solaris',
+    storyStep: 0,
+    petOwned: false,
+    petLevel: 1,
+    petEnergy: 100,
     x: 0,
     z: 0,
     lightingMode: 'day',
@@ -59,7 +63,7 @@ function isPlainObject(val) {
  * Validates, migrates, and partially recovers a save payload (never throws).
  * Explicitly allowlists fields to prevent mass-assignment or prototype pollution.
  */
-export function sanitizeAndMigrateSave(rawInput) {
+export function sanitizeAndMigrateSave(rawInput, options = {}) {
   const warnings = [];
   let parsed = rawInput;
 
@@ -115,7 +119,7 @@ export function sanitizeAndMigrateSave(rawInput) {
     } else if (schemaVersion > CURRENT_SAVE_SCHEMA_VERSION) {
       warnings.push(`Newer save format (schema v${schemaVersion}) detected; unknown fields were skipped.`);
     }
-  } else {
+  } else if (!options.silentLegacy) {
     warnings.push('Legacy flat save format detected; migrated known fields.');
   }
 
@@ -142,6 +146,8 @@ export function sanitizeAndMigrateSave(rawInput) {
     ['questStage', 0, 3, 'quest stage'],
     ['wave', 1, 999, 'wave'],
     ['crewLevel', 0, 99, 'crew level'],
+    ['storyStep', 0, 6, 'story step'],
+    ['petLevel', 1, 99, 'pet level'],
   ];
   for (const [key, min, max, label] of intSpecs) {
     if (key in payload) {
@@ -162,6 +168,20 @@ export function sanitizeAndMigrateSave(rawInput) {
       recoveredCount += 1;
     } else {
       warnings.push('Invalid XP value; reset to 0.');
+    }
+  }
+
+  if ('petOwned' in payload && typeof payload.petOwned === 'boolean') {
+    data.petOwned = payload.petOwned;
+    recoveredCount += 1;
+  }
+  if ('petEnergy' in payload) {
+    const pe = clampFiniteFloat(payload.petEnergy, 0, 100);
+    if (pe !== null) {
+      data.petEnergy = pe;
+      recoveredCount += 1;
+    } else {
+      warnings.push('Invalid pet energy; restored default.');
     }
   }
 

@@ -849,3 +849,75 @@ body {
   border-color: rgba(186, 230, 253, 0.8);
   color: #031524;
 }
+
+/* v5.0.0: Story Tutorial Banner & Mechanical Pet Feed Button */
+.story-banner {
+  position: fixed;
+  top: calc(74px + var(--safe-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 165;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: min(500px, calc(100vw - 24px));
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, rgba(15, 23, 42, 0.94), rgba(30, 58, 138, 0.9));
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+  pointer-events: auto;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.story-text-wrap {
+  min-width: 0;
+}
+
+.story-title {
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #38bdf8;
+  margin-bottom: 2px;
+}
+
+.story-prompt {
+  font-size: 13px;
+  font-weight: 600;
+  color: #f8fafc;
+  line-height: 1.35;
+}
+
+.story-skip-btn {
+  flex-shrink: 0;
+  background: rgba(148, 163, 184, 0.25);
+  color: #e2e8f0;
+  border: 1px solid rgba(148, 163, 184, 0.4);
+}
+
+.action-btn.pet-feed {
+  background: linear-gradient(135deg, #06b6d4, #22c55e);
+  color: #03190f;
+  border-color: rgba(103, 232, 249, 0.8);
+}
+
+.action-btn.pet-feed.tired {
+  background: linear-gradient(135deg, #f97316, #f43f5e);
+  color: #fff;
+  border-color: rgba(254, 215, 170, 0.9);
+}
+
+.action-btn.missile {
+  background: linear-gradient(135deg, #f59e0b, #ea580c);
+  color: #1f0e00;
+  border-color: rgba(253, 186, 116, 0.8);
+}
+
+.action-btn.vehicle {
+  background: linear-gradient(135deg, #0ea5e9, #6366f1);
+  color: #fff;
+  border-color: rgba(125, 211, 252, 0.8);
+}

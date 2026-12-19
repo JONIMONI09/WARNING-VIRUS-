@@ -8,6 +8,7 @@ import {
   MAP_CATALOG,
   MAX_SQUAD_ALLIES,
   STAT_UPGRADES,
+  STORY_CHAPTERS,
   VEHICLE_SHOP,
   WEAPON_TIERS,
 } from './config.js';
@@ -28,11 +29,13 @@ import {
 import { buildWorld } from './world.js';
 import { HumanCharacter } from './character.js';
 import { ArenaVehicle } from './vehicles.js';
+import { MechanicalPet } from './pets.js';
 import { InputController } from './input.js';
 import { sfx } from './audio.js';
 import { UpdateWatcher, reloadWithCacheBust } from './updater.js';
 import {
   MAX_IMPORT_BYTES,
+  buildSaveEnvelope,
   clearBrowserSave,
   exportSaveAsJsonFile,
   loadGameFromBrowser,
@@ -57,6 +60,12 @@ const dom = {
   updateToastText: document.getElementById('update-toast-text'),
   btnUpdateReload: document.getElementById('btn-update-reload'),
   btnUpdateDismiss: document.getElementById('btn-update-dismiss'),
+  storyBanner: document.getElementById('story-banner'),
+  storyTitle: document.getElementById('story-title'),
+  storyPrompt: document.getElementById('story-prompt'),
+  btnStorySkip: document.getElementById('btn-story-skip'),
+  petShopList: document.getElementById('pet-shop-list'),
+  btnFeedPet: document.getElementById('btn-action-feed-pet'),
   eventBanner: document.getElementById('event-banner'),
   errorBanner: document.getElementById('error-banner'),
   errorText: document.getElementById('error-text'),
@@ -195,6 +204,17 @@ const state = {
   vehicles: [],
   activeVehicle: null,
   nearbyVehicle: null,
+  pet: null,
+  petOwned: false,
+  petLevel: 1,
+  petEnergy: 100,
+  storyStep: 0,
+  storyMoved: false,
+  storyShot: false,
+  storyMissile: false,
+  storyJumped: false,
+  storyPetDone: false,
+  storyStartKills: 0,
   npcCounter: 0,
   screenShake: 0,
   lastTargetPos: new THREE.Vector3(),
@@ -344,8 +364,9 @@ function fireProjectile(shooter, dirX, dirZ, isHeroShot = false) {
   const isEnemy = shooter.team === 'enemy';
   const tier = isHeroShot ? stats.weapon.tier : 2;
   const color = isEnemy ? 0xf43f5e : isHeroShot ? stats.weapon.color : 0x22c55e;
-  const speed = isEnemy ? 24 : isHeroShot ? stats.weapon.projectileSpeed : 30;
-  const damage = isEnemy ? 10 : isHeroShot ? stats.damage : 16;
+  const speed = isEnemy ? Math.min(36, 24 + state.wave * 1.6) : isHeroShot ? stats.weapon.projectileSpeed : 30;
+  const baseEnemyDmg = Math.round(11 + (state.wave - 1) * 3.5);
+  const damage = isEnemy ? (shooter.isBoss ? Math.round(baseEnemyDmg * 1.85) : baseEnemyDmg) : isHeroShot ? stats.damage : 16;
 
   shooter.getMuzzleWorldPosition(tmpMuzzle);
   // Keep vertical shot height readable in TPS plane
@@ -371,6 +392,7 @@ function fireProjectile(shooter, dirX, dirZ, isHeroShot = false) {
   });
 
   if (isHeroShot) {
+    state.storyShot = true;
     shooter.triggerAttackRecoil();
     state.screenShake = Math.max(state.screenShake, tier >= 3 ? 0.22 : 0.09);
     sfx.playAttack(stats.weapon.tier);
@@ -444,10 +466,13 @@ function damageHeroWithArmorAndShield(hero, rawDamage, fromX, fromZ) {
 
 function fireMissileSalvo(shooter, isHero = true) {
   if (isHero && state.missileCooldown > 0) return;
-  if (isHero) state.missileCooldown = 2.6;
+  if (isHero) {
+    state.missileCooldown = 2.6;
+    state.storyMissile = true;
+  }
 
   const stats = getHeroStats();
-  const count = isHero ? 3 : 1;
+  const count = isHero ? 3 : (shooter.isBoss ? 3 : 1);
   const dmg = isHero
     ? Math.round((48 + (state.upgrades.missile || 0) * 18) * (1 + (state.level - 1) * 0.06))
     : Math.round(18 + state.wave * 3);
@@ -508,7 +533,7 @@ async function spawnWaveEnemies(waveNum) {
       name: `Rogue Bot #${state.npcCounter}`,
       team: 'enemy',
       maxHp: cfg.enemyHp,
-      weaponId: waveNum >= 2 ? 'ion_cannon' : 'plasma_rifle',
+      weaponId: waveNum >= 4 ? 'starbreaker' : waveNum >= 2 ? 'ion_cannon' : 'plasma_rifle',
       x: Math.cos(angle) * dist,
       z: Math.sin(angle) * dist,
     });
@@ -519,18 +544,18 @@ async function spawnWaveEnemies(waveNum) {
   if (cfg.hasBoss && !state.characters.some((c) => c.alive && c.isBoss)) {
     state.npcCounter += 1;
     const boss = await HumanCharacter.create('soldier', {
-      name: `TITAN BOSS W${waveNum}`,
+      name: `MEGA TITAN BOSS W${waveNum}`,
       team: 'enemy',
-      maxHp: cfg.bossHp,
+      maxHp: Math.round(cfg.bossHp * 1.45),
       weaponId: 'starbreaker',
       x: 0,
       z: -32,
     });
     boss.isBoss = true;
-    boss.root.scale.setScalar(1.65);
+    boss.root.scale.setScalar(2.05);
     scene.add(boss.root);
     state.characters.push(boss);
-    showEventBanner(`BOSS INCOMING: WAVE ${waveNum}!`);
+    showEventBanner(`MEGA TITAN BOSS: WAVE ${waveNum}!`);
   }
 }
 
@@ -556,7 +581,169 @@ function toggleVehicleEntry() {
   }
 }
 
+async function spawnOrRestorePet() {
+  if (state.pet) return;
+  const hero = getHero();
+  try {
+    const pet = await MechanicalPet.create({
+      level: state.petLevel || 1,
+      energy: state.petEnergy !== undefined ? state.petEnergy : 100,
+      x: hero ? hero.position.x + 2.4 : 2.4,
+      z: hero ? hero.position.z + 1.8 : 1.8,
+    });
+    scene.add(pet.root);
+    state.pet = pet;
+    state.petOwned = true;
+    updateHud();
+  } catch (err) {
+    showError(`Could not load Mech Pet asset: ${err.message}`);
+  }
+}
+
+function feedActivePet() {
+  if (!state.pet || !state.petOwned) return;
+  const feedCost = 25;
+  if (state.shards < feedCost) {
+    showEventBanner('NEED 25 SHARDS FOR PET FOOD');
+    return;
+  }
+  state.shards -= feedCost;
+  state.pet.feed();
+  state.petEnergy = state.pet.energy;
+  state.storyPetDone = true;
+  spawnBurst(state.pet.position.x, 0.9, state.pet.position.z, 0x22c55e, 14, 7);
+  sfx.playCrystal();
+  showEventBanner('BOLT-9 RECHARGED (100%)!');
+  renderVehicleAndMapShop();
+  updateHud();
+  scheduleAutoSave();
+}
+
+function renderPetShop() {
+  if (!dom.petShopList) return;
+  dom.petShopList.textContent = '';
+
+  const row = document.createElement('div');
+  row.className = 'upgrade-item';
+  const info = document.createElement('div');
+  info.className = 'upgrade-info';
+  const name = document.createElement('div');
+  name.className = 'upgrade-name';
+  const desc = document.createElement('div');
+  desc.className = 'upgrade-desc';
+
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'upgrade-buy-btn';
+
+  if (!state.petOwned || !state.pet) {
+    const recruitCost = 120;
+    name.textContent = 'Bolt-9 Mech Pet';
+    desc.textContent = 'Auto-attacks nearby bots. Needs food/charge when tired.';
+    btn.textContent = `${recruitCost} Shards`;
+    btn.disabled = state.shards < recruitCost;
+    btn.addEventListener('click', async () => {
+      if (state.shards < recruitCost) return;
+      state.shards -= recruitCost;
+      state.petOwned = true;
+      state.petLevel = 1;
+      state.petEnergy = 100;
+      state.storyPetDone = true;
+      await spawnOrRestorePet();
+      sfx.playUpgrade();
+      showEventBanner('BOLT-9 MECH PET JOINED!');
+      renderPetShop();
+      updateHud();
+      scheduleAutoSave();
+    });
+    info.append(name, desc);
+    row.append(info, btn);
+    dom.petShopList.appendChild(row);
+    return;
+  }
+
+  const energyPct = Math.round(state.pet.energy);
+  const statusText = state.pet.tired ? 'TIRED — NEEDS FOOD!' : `Energy ${energyPct}%`;
+  name.textContent = `Bolt-9 Lv.${state.pet.level} (${statusText})`;
+  desc.textContent = `Auto-fire DMG ${state.pet.computeDamage()} · Rigged RobotExpressive companion`;
+  info.append(name, desc);
+
+  const feedBtn = document.createElement('button');
+  feedBtn.type = 'button';
+  feedBtn.className = 'upgrade-buy-btn';
+  feedBtn.textContent = 'Feed (25)';
+  feedBtn.disabled = state.shards < 25 || energyPct >= 99;
+  feedBtn.addEventListener('click', feedActivePet);
+  row.append(info, feedBtn);
+  dom.petShopList.appendChild(row);
+
+  const upCost = computeEscalatingCost(80, state.pet.level - 1, 1.45);
+  const upRow = document.createElement('div');
+  upRow.className = 'upgrade-item';
+  const upInfo = document.createElement('div');
+  upInfo.className = 'upgrade-info';
+  const upName = document.createElement('div');
+  upName.className = 'upgrade-name';
+  upName.textContent = `Upgrade Bolt-9 -> Lv.${state.pet.level + 1}`;
+  const upDesc = document.createElement('div');
+  upDesc.className = 'upgrade-desc';
+  upDesc.textContent = '+7 Auto-attack DMG & faster fire rate';
+  upInfo.append(upName, upDesc);
+  const upBtn = document.createElement('button');
+  upBtn.type = 'button';
+  upBtn.className = 'upgrade-buy-btn';
+  upBtn.textContent = `${upCost} Shards`;
+  upBtn.disabled = state.shards < upCost;
+  upBtn.addEventListener('click', () => {
+    if (state.shards < upCost) return;
+    state.shards -= upCost;
+    state.pet.level += 1;
+    state.petLevel = state.pet.level;
+    sfx.playUpgrade();
+    showEventBanner(`BOLT-9 UPGRADED TO LV.${state.pet.level}!`);
+    renderPetShop();
+    updateHud();
+    scheduleAutoSave();
+  });
+  upRow.append(upInfo, upBtn);
+  dom.petShopList.appendChild(upRow);
+}
+
+function updateStoryTutorial() {
+  if (!dom.storyBanner || !dom.storyTitle || !dom.storyPrompt) return;
+  if (!state.started || state.storyStep >= STORY_CHAPTERS.length) {
+    dom.storyBanner.classList.add('hidden');
+    return;
+  }
+
+  const chapter = STORY_CHAPTERS[state.storyStep];
+  dom.storyTitle.textContent = `${chapter.title} (${state.storyStep + 1}/${STORY_CHAPTERS.length})`;
+  dom.storyPrompt.textContent = chapter.prompt;
+  dom.storyBanner.classList.remove('hidden');
+
+  let completed = false;
+  if (chapter.id === 'move' && state.storyMoved) completed = true;
+  else if (chapter.id === 'shoot' && state.storyShot) completed = true;
+  else if (chapter.id === 'missile' && state.storyMissile) completed = true;
+  else if (chapter.id === 'jump' && state.storyJumped) completed = true;
+  else if (chapter.id === 'pet' && (state.storyPetDone || state.petOwned)) completed = true;
+  else if (chapter.id === 'combat' && state.botsDefeated >= 3) completed = true;
+
+  if (completed) {
+    state.storyStep += 1;
+    grantXpAndShards(55, chapter.rewardShards);
+    if (state.storyStep >= STORY_CHAPTERS.length) {
+      showEventBanner('STORY COMPLETE! FULL WAR UNLOCKED!');
+      dom.storyBanner.classList.add('hidden');
+    } else {
+      showEventBanner(`CHAPTER CLEAR! +${chapter.rewardShards} Shards`);
+    }
+    scheduleAutoSave();
+  }
+}
+
 function renderVehicleAndMapShop() {
+  renderPetShop();
   if (dom.vehicleShopList) {
     dom.vehicleShopList.textContent = '';
 
@@ -916,6 +1103,16 @@ function updateHud() {
     dom.btnMissile.disabled = state.missileCooldown > 0;
     dom.btnMissile.textContent = state.missileCooldown > 0 ? `Missiles ${state.missileCooldown.toFixed(1)}s` : 'Missiles (R)';
   }
+  if (dom.btnFeedPet) {
+    const hasPet = Boolean(state.petOwned && state.pet);
+    dom.btnFeedPet.classList.toggle('hidden', !hasPet);
+    if (hasPet) {
+      const pct = Math.round(state.pet.energy);
+      dom.btnFeedPet.classList.toggle('tired', state.pet.tired);
+      dom.btnFeedPet.textContent = state.pet.tired ? `Feed Pet! ${pct}%` : `Feed (${pct}%)`;
+    }
+  }
+  updateStoryTutorial();
 
   const ultraReady = ultraPct >= 100;
   dom.btnUltra.disabled = !ultraReady;
@@ -1150,6 +1347,10 @@ function captureCurrentSaveData() {
     wave: state.wave,
     crewLevel: state.crewLevel,
     mapId: world.getMapId(),
+    storyStep: state.storyStep,
+    petOwned: state.petOwned,
+    petLevel: state.petLevel,
+    petEnergy: state.pet ? Math.round(state.pet.energy) : state.petEnergy,
     x: hero ? hero.position.x : 0,
     z: hero ? hero.position.z : 0,
     lightingMode: world.getLightingMode(),
@@ -1195,6 +1396,10 @@ function applySaveDataToState(data, restoreStarted = false) {
   state.wave = Math.max(1, Number(data.wave) || 1);
   state.crewLevel = Math.max(0, Number(data.crewLevel) || 0);
   if (data.mapId) world.setMap(data.mapId);
+  if (typeof data.storyStep === 'number') state.storyStep = Math.max(0, Math.min(STORY_CHAPTERS.length, data.storyStep));
+  if (typeof data.petOwned === 'boolean') state.petOwned = data.petOwned;
+  if (typeof data.petLevel === 'number') state.petLevel = Math.max(1, data.petLevel);
+  if (typeof data.petEnergy === 'number') state.petEnergy = Math.max(0, Math.min(100, data.petEnergy));
   state.shield = computeMaxShield(state.upgrades.shield || 0);
 
   if (data.lightingMode) {
@@ -1222,7 +1427,8 @@ function saveResumeState() {
   const payload = captureCurrentSaveData();
   saveGameToBrowser(payload);
   try {
-    window.sessionStorage.setItem(RESUME_KEY, JSON.stringify(payload));
+    const envelope = buildSaveEnvelope(payload);
+    window.sessionStorage.setItem(RESUME_KEY, JSON.stringify(envelope));
   } catch {
     // Ignore storage quota errors
   }
@@ -1443,6 +1649,17 @@ if (dom.btnMissile) {
 if (dom.btnVehicle) {
   dom.btnVehicle.addEventListener('click', toggleVehicleEntry);
 }
+if (dom.btnFeedPet) {
+  dom.btnFeedPet.addEventListener('click', feedActivePet);
+}
+if (dom.btnStorySkip) {
+  dom.btnStorySkip.addEventListener('click', () => {
+    state.storyStep = STORY_CHAPTERS.length;
+    dom.storyBanner.classList.add('hidden');
+    showEventBanner('TUTORIAL SKIPPED');
+    scheduleAutoSave();
+  });
+}
 if (dom.btnBuyHeal) {
   dom.btnBuyHeal.addEventListener('click', () => {
     if (state.shards < 35) return;
@@ -1488,6 +1705,9 @@ window.__APP_DEBUG__ = {
     ultraEnergy: Math.round(state.ultraEnergy),
     allies: countByTeam('ally'),
     enemies: countByTeam('enemy'),
+    petOwned: state.petOwned,
+    petEnergy: Math.round(state.petEnergy),
+    storyStep: state.storyStep,
     graphics: world.getGraphicsPreset(),
     lighting: world.getLightingMode(),
     started: state.started,
@@ -1503,7 +1723,7 @@ async function init() {
   const rawSession = loadAndClearResumeState();
   let initialData = null;
   if (rawSession) {
-    const parsedSession = sanitizeAndMigrateSave(rawSession);
+    const parsedSession = sanitizeAndMigrateSave(rawSession, { silentLegacy: true });
     if (parsedSession.data) {
       initialData = parsedSession.data;
       applySaveDataToState(initialData, true);
@@ -1588,6 +1808,9 @@ async function init() {
       state.characters.push(bot);
     }
 
+    if (state.petOwned) {
+      await spawnOrRestorePet();
+    }
     state.npcCounter = 4;
     state.lastTargetPos.copy(hero.position);
     renderEmoteButtons(hero.spec);
@@ -1745,7 +1968,11 @@ function animate(now) {
       stats
     );
 
+    if (move.magnitude > 0.25) {
+      state.storyMoved = true;
+    }
     if (motion.jumpedType) {
+      state.storyJumped = true;
       sfx.playJump(motion.jumpedType === 'double');
       if (motion.jumpedType === 'double') {
         spawnShockwaveRing(hero.position.x, hero.position.y + 0.1, hero.position.z, 0x38bdf8, 3.2, 0.28);
@@ -1825,6 +2052,37 @@ function animate(now) {
       controls.target.lerp(desiredTarget, Math.min(1, dt * 8));
       state.lastTargetPos.copy(hero.position);
     }
+  }
+
+  // Mechanical Pet AI & fatigue update
+  if (state.pet && hero && hero.alive) {
+    state.pet.update(
+      dt,
+      hero,
+      state.characters,
+      (petObj, dx, dz, dmg) => {
+        const mesh = buildProjectileGroup(2, 0x06b6d4, false);
+        mesh.position.set(petObj.position.x, 0.85, petObj.position.z);
+        mesh.rotation.y = Math.atan2(dx, dz);
+        scene.add(mesh);
+        state.projectiles.push({
+          mesh,
+          team: 'ally',
+          fromHero: false,
+          vx: dx * 34,
+          vz: dz * 34,
+          damage: dmg,
+          color: 0x06b6d4,
+          life: 1.4,
+        });
+      },
+      () => {
+        showEventBanner('BOLT-9 IS TIRED! FEED PET (25)');
+        sfx.playHit();
+        updateHud();
+      }
+    );
+    state.petEnergy = state.pet.energy;
   }
 
   // AI updates

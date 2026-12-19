@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://api.github.com; font-src 'self'; object-src 'none'; base-uri 'self';">
   <title>Solaris Arena — 3D Superhero Open-World Sandbox</title>
-  <link rel="stylesheet" href="css/styles.css?v=4.0.0">
+  <link rel="stylesheet" href="css/styles.css?v=5.0.0">
 </head>
 <body>
   <!-- Layer 1: 3D WebGL Canvas -->
@@ -49,6 +49,15 @@
     <span id="update-toast-text">New update ready!</span>
     <button id="btn-update-reload" type="button" class="toast-btn">Reload &amp; Continue</button>
     <button id="btn-update-dismiss" type="button" class="icon-btn" aria-label="Dismiss update notification">✕</button>
+  </div>
+
+  <!-- Floating Story Tutorial Banner -->
+  <div id="story-banner" class="story-banner hidden" role="status" aria-live="polite">
+    <div class="story-text-wrap">
+      <div class="story-title" id="story-title">Chapter 1: Awakening</div>
+      <div class="story-prompt" id="story-prompt">Move across Solaris Plaza using WASD or the joystick.</div>
+    </div>
+    <button id="btn-story-skip" type="button" class="toast-btn story-skip-btn">Skip</button>
   </div>
 
   <!-- Floating Event Banner (Level Up / Ultra / Quest) -->
@@ -172,6 +181,10 @@
         </div>
       </div>
       <div class="drawer-section">
+        <div class="drawer-label">Mechanical Pet (Bolt-9)</div>
+        <div id="pet-shop-list" class="upgrade-list"></div>
+      </div>
+      <div class="drawer-section">
         <div class="drawer-label">Vehicles, Crew &amp; Workshop</div>
         <div id="vehicle-shop-list" class="upgrade-list"></div>
       </div>
@@ -204,7 +217,10 @@
       </div>
 
       <div class="combat-cluster">
-        <button id="btn-action-talk" type="button" class="action-btn talk hidden">Talk (E)</button>
+        <div class="action-row">
+          <button id="btn-action-feed-pet" type="button" class="action-btn pet-feed hidden">Feed Pet (25)</button>
+          <button id="btn-action-talk" type="button" class="action-btn talk hidden">Talk (E)</button>
+        </div>
         <div class="action-row">
           <button id="btn-action-sprint" type="button" class="action-btn" aria-pressed="false">Sprint</button>
           <button id="btn-action-jump" type="button" class="action-btn jump">Jump</button>
@@ -221,6 +237,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/main.js?v=4.0.0"></script>
+  <script type="module" src="js/main.js?v=5.0.0"></script>
 </body>
 </html>
