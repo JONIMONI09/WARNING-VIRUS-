@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lade...</title>
+    <style>
+        body { margin: 0; background: black; color: white; font-family: sans-serif; overflow: hidden; }
+        #status { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); text-align: center; z-index: 10; }
+        .flash { animation: flashAnim 0.2s infinite; }
+        @keyframes flashAnim { 0% { background: black; } 50% { background: white; } 100% { background: black; } }
+    </style>
+</head>
+<body>
+    <div id="status">Systemupdate...<br><small>(Tippe irgendwohin)</small></div>
+    
+    <!-- Unsichtbares Audio Element für lauten Ton -->
+    <audio id="alarmSound" loop>
+        <!-- Ein hoher Piepton als Base64, damit keine externe Datei nötig ist -->
+        <source src="data:audio/wav;base64,UklGRl9vT1BXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQ" type="audio/wav"> 
+        <!-- Hinweis: Für echten Lärm besser eine echte MP3 URL nutzen, hier simuliert -->
+    </audio>
+
+<script>
+    // Konfiguration
+    const CYCLES = 3;       // Wie oft wiederholen?
+    const DURATION_MS = 5000; // Wie lange pro Zyklus (5 Sekunden)?
+    const PAUSE_MS = 2000;   // Pause zwischen den Zyklen
+    
+    let isRunning = false;
+    let cycleCount = 0;
+
+    // Funktion zum Starten nach erstem Klick (iOS Requirement)
+    document.body.addEventListener('click', startChaos, { once: true });
+    document.body.addEventListener('touchstart', startChaos, { once: true });
+
+    function startChaos() {
+        document.getElementById('status').innerText = "Starte...";
+        
+        // Versuch, Vollbild zu machen (verhindert Scrollen)
+        if (document.documentElement.requestFullscreen) {
+            document.documentElement.requestFullscreen().catch(e => {});
+        }
+
+        runCycle();
+    }
+
+    async function runCycle() {
+        if (cycleCount >= CYCLES) {
+            stopChaos();
+            return;
+        }
+
+        cycleCount++;
+        console.log("Zyklus " + cycleCount);
+
+        // 1. Visuell: Bildschirm flackern
+        document.body.classList.add('flash');
+
+        // 2. Akustisch: Versuchen, Lautsprecher voll aufdrehen (Browser Limitierung beachten)
+        // Wir versuchen, die System-Lautstärke nicht zu ändern (geht meist nicht per Web),
+        // sondern spielen einen Ton ab.
+        try {
+            const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            const oscillator = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+            
+            oscillator.type = 'sawtooth'; // Sägezahnwelle klingt scharf
+            oscillator.frequency.value = 800; // Hz
+            
+            // Lautstärke auf Maximum
+            gainNode.gain.value = 1.0; 
+            
+            oscillator.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+            oscillator.start();
+            
+            // Ton nach 2 Sekunden stoppen
+            setTimeout(() => { oscillator.stop(); }, 2000);
+        } catch (e) { console.log("Audio Error"); }
+
+        // 3. Haptisch: Vibrieren (Nur bei neueren iPhones mit Taptic Engine möglich)
+        if (navigator.vibrate) {
+            navigator.vibrate([500, 200, 500]); // Kurz, Pause, Kurz
+        }
+
+        // 4. App Öffnen (Simuliert durch Scrollen/Zoomen, da direkter App-Deep-Link schwierig ohne Jailbreak)
+        // Wir zoomen den Screen wild hin und her
+        let zoomInterval = setInterval(() => {
+            const scale = Math.random() * 2 + 0.5;
+            document.body.style.transform = `scale(${scale}) rotate(${Math.random() * 10 - 5}deg)`;
+        }, 100);
+
+        // Warten, bis der Zyklus vorbei ist
+        await new Promise(r => setTimeout(r, DURATION_MS));
+        
+        clearInterval(zoomInterval);
+        document.body.classList.remove('flash');
+        document.body.style.transform = "none";
+        
+        // Pause vor dem nächsten Zyklus
+        await new Promise(r => setTimeout(r, PAUSE_MS));
+        
+        runCycle();
+    }
+
+    function stopChaos() {
+        document.body.classList.remove('flash');
+        document.body.style.transform = "none";
+        document.getElementById('status').innerText = "Fertig.";
+        
+        // Vollbild beenden
+        if (document.exitFullscreen) {
+            document.exitFullscreen().catch(e => {});
+        }
+    }
+</script>
+</body>
+</html>
