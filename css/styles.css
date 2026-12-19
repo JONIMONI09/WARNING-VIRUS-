@@ -244,15 +244,15 @@ body {
   position: fixed;
   top: calc(74px + var(--safe-top));
   right: calc(10px + var(--safe-right));
-  width: min(332px, calc(100vw - 20px - var(--safe-left) - var(--safe-right)));
-  max-height: calc(82dvh - 80px);
+  width: min(344px, calc(100vw - 20px - var(--safe-left) - var(--safe-right)));
+  max-height: calc(84dvh - 80px);
   overflow-y: auto;
   z-index: 120;
-  background: var(--surface-strong);
-  border: 1px solid var(--border);
-  border-radius: 18px;
+  background: linear-gradient(165deg, rgba(11, 18, 36, 0.95), rgba(23, 30, 62, 0.93));
+  border: 1px solid rgba(125, 211, 252, 0.36);
+  border-radius: 20px;
   padding: 14px;
-  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 22px 54px rgba(2, 6, 23, 0.68), inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
 .drawer.left {
@@ -267,19 +267,27 @@ body {
   margin-bottom: 6px;
 }
 
+.drawer-section {
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  border-radius: 14px;
+  padding: 11px 12px;
+}
+
 .drawer-section + .drawer-section {
-  margin-top: 12px;
-  padding-top: 12px;
-  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  margin-top: 10px;
 }
 
 .drawer-label {
   font-size: 11px;
   font-weight: 800;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--cyan);
+  letter-spacing: 0.09em;
+  color: #7dd3fc;
   margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
 
 .btn-row {
@@ -302,11 +310,16 @@ body {
   min-height: 44px;
   padding: 8px 12px;
   border-radius: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(30, 41, 59, 0.72);
   color: var(--text);
   font-size: 13px;
   font-weight: 600;
+}
+
+.chip-btn:hover {
+  border-color: rgba(125, 211, 252, 0.6);
+  background: rgba(51, 65, 85, 0.85);
 }
 
 .chip-btn.active {

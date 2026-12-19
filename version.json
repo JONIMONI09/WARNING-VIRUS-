@@ -1,6 +1,6 @@
 {
-  "version": "2.1.0",
+  "version": "3.0.0",
   "channel": "main",
-  "buildTimestamp": "2026-12-19T13:12:00Z",
-  "name": "Solaris Arena 3D — Main Menu Pause Fix & SkinnedMesh Fix"
+  "buildTimestamp": "2026-12-19T13:18:00Z",
+  "name": "Solaris Arena 3D — Procedural PBR Textures, Superhero Armor, Rigged Weapons & Sky Dome"
 }

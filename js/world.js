@@ -1,5 +1,11 @@
 import * as THREE from '../vendor/three/three.module.js';
 import { ARENA_HALF_SIZE, GRAPHICS_PRESETS, MAX_ACTIVE_CRYSTALS } from './config.js';
+import {
+  createPillarTexture,
+  createPlazaGroundTexture,
+  createSkyDomeTexture,
+  createTowerFacadeTexture,
+} from './textures.js';
 
 export function buildWorld(scene, camera, renderer) {
   const worldGroup = new THREE.Group();
@@ -9,32 +15,49 @@ export function buildWorld(scene, camera, renderer) {
   const jumpPads = [];
   const crystals = [];
 
-  // Open-world colorful ground
+  // Procedural Sky Dome (day / sunset / night)
+  let currentSkyTexture = createSkyDomeTexture('day');
+  const skyDome = new THREE.Mesh(
+    new THREE.SphereGeometry(165, 28, 18),
+    new THREE.MeshBasicMaterial({
+      map: currentSkyTexture,
+      side: THREE.BackSide,
+      fog: false,
+      depthWrite: false,
+    })
+  );
+  scene.add(skyDome);
+
+  // Open-world textured plaza ground
   const groundSize = ARENA_HALF_SIZE * 2 + 24;
+  const groundTexture = createPlazaGroundTexture();
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(groundSize, groundSize),
     new THREE.MeshStandardMaterial({
-      color: 0x1e293b,
-      roughness: 0.85,
-      metalness: 0.08,
+      map: groundTexture,
+      color: 0xffffff,
+      roughness: 0.72,
+      metalness: 0.14,
     })
   );
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
   worldGroup.add(ground);
 
-  // Vibrant grid overlay
-  const grid = new THREE.GridHelper(ARENA_HALF_SIZE * 2, 48, 0x38bdf8, 0x334155);
+  // Subtle accent grid overlay
+  const grid = new THREE.GridHelper(ARENA_HALF_SIZE * 2, 36, 0x38bdf8, 0x475569);
   grid.position.y = 0.02;
+  grid.material.transparent = true;
+  grid.material.opacity = 0.25;
   worldGroup.add(grid);
 
   // Central Hero Plaza rings
   const innerDisc = new THREE.Mesh(
     new THREE.CircleGeometry(7.2, 48),
     new THREE.MeshStandardMaterial({
-      color: 0x0f172a,
-      roughness: 0.5,
-      metalness: 0.35,
+      color: 0x1e3a5f,
+      roughness: 0.42,
+      metalness: 0.38,
     })
   );
   innerDisc.rotation.x = -Math.PI / 2;
@@ -65,10 +88,10 @@ export function buildWorld(scene, camera, renderer) {
 
   // Perimeter neon energy walls
   const wallMat = new THREE.MeshStandardMaterial({
-    color: 0x0f172a,
+    color: 0x1e293b,
     emissive: 0x0284c7,
-    emissiveIntensity: 0.45,
-    roughness: 0.4,
+    emissiveIntensity: 0.55,
+    roughness: 0.38,
     metalness: 0.55,
   });
   const wallH = 2.6;
@@ -87,8 +110,9 @@ export function buildWorld(scene, camera, renderer) {
     worldGroup.add(mesh);
   }
 
-  // Colorful Cyber Towers (landmarks across the open world)
+  // Colorful Cyber Towers with procedural lit-window facade textures
   const towerColors = [0x38bdf8, 0xec4899, 0xa855f7, 0x22c55e, 0xfbbf24];
+  const towerHexStrings = ['#38bdf8', '#ec4899', '#a855f7', '#22c55e', '#fbbf24'];
   const towerCoords = [
     [-28, -28, 16, 4.2],
     [28, -28, 22, 4.5],
@@ -102,12 +126,15 @@ export function buildWorld(scene, camera, renderer) {
 
   towerCoords.forEach(([tx, tz, height, width], idx) => {
     const color = towerColors[idx % towerColors.length];
+    const hex = towerHexStrings[idx % towerHexStrings.length];
+    const facadeTex = createTowerFacadeTexture(hex);
     const body = new THREE.Mesh(
       new THREE.BoxGeometry(width, height, width),
       new THREE.MeshStandardMaterial({
-        color: 0x1e293b,
-        roughness: 0.48,
-        metalness: 0.35,
+        map: facadeTex,
+        color: 0xe2e8f0,
+        roughness: 0.44,
+        metalness: 0.32,
       })
     );
     body.position.set(tx, height * 0.5, tz);
@@ -116,18 +143,18 @@ export function buildWorld(scene, camera, renderer) {
     worldGroup.add(body);
 
     const stripe = new THREE.Mesh(
-      new THREE.BoxGeometry(width + 0.25, 0.55, width + 0.25),
+      new THREE.BoxGeometry(width + 0.28, 0.6, width + 0.28),
       new THREE.MeshStandardMaterial({
         color,
         emissive: color,
-        emissiveIntensity: 1.5,
+        emissiveIntensity: 1.55,
       })
     );
     stripe.position.set(tx, height - 1.2, tz);
     worldGroup.add(stripe);
 
     const beacon = new THREE.Mesh(
-      new THREE.OctahedronGeometry(1.1, 0),
+      new THREE.OctahedronGeometry(1.15, 0),
       new THREE.MeshStandardMaterial({
         color,
         emissive: color,
@@ -140,8 +167,9 @@ export function buildWorld(scene, camera, renderer) {
     colliders.push({ x: tx, z: tz, r: width * 0.68 });
   });
 
-  // Neon pillars ringing the plaza
+  // Armored plaza pillars with procedural power-conduit textures
   const pillarColors = [0x38bdf8, 0xf43f5e, 0x22c55e, 0xfbbf24];
+  const pillarHexStrings = ['#38bdf8', '#f43f5e', '#22c55e', '#fbbf24'];
   const pillarCoords = [
     [-12, -12],
     [12, -12],
@@ -155,9 +183,16 @@ export function buildWorld(scene, camera, renderer) {
 
   pillarCoords.forEach(([px, pz], idx) => {
     const col = pillarColors[idx % pillarColors.length];
+    const hex = pillarHexStrings[idx % pillarHexStrings.length];
+    const pillarTex = createPillarTexture(hex);
     const pillar = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.7, 0.92, 4.4, 12),
-      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.25 })
+      new THREE.CylinderGeometry(0.7, 0.92, 4.4, 14),
+      new THREE.MeshStandardMaterial({
+        map: pillarTex,
+        color: 0xf1f5f9,
+        roughness: 0.44,
+        metalness: 0.28,
+      })
     );
     pillar.position.set(px, 2.2, pz);
     pillar.castShadow = true;
@@ -165,11 +200,11 @@ export function buildWorld(scene, camera, renderer) {
     worldGroup.add(pillar);
 
     const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(0.95, 0.11, 8, 20),
+      new THREE.TorusGeometry(0.95, 0.12, 8, 22),
       new THREE.MeshStandardMaterial({
         color: col,
         emissive: col,
-        emissiveIntensity: 1.6,
+        emissiveIntensity: 1.65,
       })
     );
     ring.rotation.x = Math.PI / 2;
@@ -179,11 +214,61 @@ export function buildWorld(scene, camera, renderer) {
     colliders.push({ x: px, z: pz, r: 1.05 });
   });
 
+  // Stylized sci-fi trees around the open-world park ring
+  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x7c4a2d, roughness: 0.85 });
+  const leafMats = [
+    new THREE.MeshStandardMaterial({ color: 0x10b981, emissive: 0x065f46, emissiveIntensity: 0.22, roughness: 0.55 }),
+    new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x14532d, emissiveIntensity: 0.2, roughness: 0.55 }),
+    new THREE.MeshStandardMaterial({ color: 0x14b8a6, emissive: 0x115e59, emissiveIntensity: 0.22, roughness: 0.55 }),
+  ];
+  const treeCoords = [
+    [-22, -22], [22, -22], [-22, 22], [22, 22],
+    [-34, -10], [34, -10], [-34, 10], [34, 10],
+    [-10, -34], [10, -34], [-10, 34], [10, 34],
+  ];
+  treeCoords.forEach(([tx, tz], idx) => {
+    const tree = new THREE.Group();
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.34, 2.2, 8), trunkMat);
+    trunk.position.y = 1.1;
+    trunk.castShadow = true;
+    tree.add(trunk);
+
+    const leafMat = leafMats[idx % leafMats.length];
+    const cone1 = new THREE.Mesh(new THREE.ConeGeometry(1.45, 2.4, 8), leafMat);
+    cone1.position.y = 2.9;
+    cone1.castShadow = true;
+    tree.add(cone1);
+
+    const cone2 = new THREE.Mesh(new THREE.ConeGeometry(1.05, 1.9, 8), leafMat);
+    cone2.position.y = 4.2;
+    cone2.castShadow = true;
+    tree.add(cone2);
+
+    tree.position.set(tx, 0, tz);
+    worldGroup.add(tree);
+    colliders.push({ x: tx, z: tz, r: 0.55 });
+  });
+
+  // Plaza streetlights for depth & readability
+  const lampPoleMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.72, roughness: 0.3 });
+  const lampBulbMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xfde047, emissiveIntensity: 2.0 });
+  const lampCoords = [[-8.5, -8.5], [8.5, -8.5], [-8.5, 8.5], [8.5, 8.5]];
+  for (const [lx, lz] of lampCoords) {
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 4.6, 8), lampPoleMat);
+    pole.position.set(lx, 2.3, lz);
+    pole.castShadow = true;
+    worldGroup.add(pole);
+
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 12), lampBulbMat);
+    bulb.position.set(lx, 4.75, lz);
+    worldGroup.add(bulb);
+  }
+
   // Grand Portal Gate on the North Axis
   const portalGroup = new THREE.Group();
   portalGroup.position.set(0, 0, -34);
   const archMat = new THREE.MeshStandardMaterial({
-    color: 0x0f172a,
+    color: 0x334155,
     metalness: 0.72,
     roughness: 0.28,
   });
@@ -198,7 +283,7 @@ export function buildWorld(scene, camera, renderer) {
   portalGroup.add(topBeam);
 
   const portalCore = new THREE.Mesh(
-    new THREE.TorusGeometry(3.6, 0.24, 12, 36),
+    new THREE.TorusGeometry(3.6, 0.26, 12, 36),
     new THREE.MeshStandardMaterial({
       color: 0xa855f7,
       emissive: 0xa855f7,
@@ -284,12 +369,12 @@ export function buildWorld(scene, camera, renderer) {
     spawnCrystal(i);
   }
 
-  // Lighting
-  const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x1e293b, 1.15);
+  // Brighter balanced lighting so textured towers, pillars & armor pop clearly
+  const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x334155, 1.45);
   hemiLight.position.set(0, 60, 0);
   scene.add(hemiLight);
 
-  const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.9);
+  const dirLight = new THREE.DirectionalLight(0xfffbeb, 2.25);
   dirLight.position.set(28, 48, 22);
   dirLight.castShadow = true;
   dirLight.shadow.mapSize.set(1024, 1024);
@@ -341,37 +426,45 @@ export function buildWorld(scene, camera, renderer) {
 
   function applyAtmosphere() {
     const preset = GRAPHICS_PRESETS[currentGraphics] || GRAPHICS_PRESETS.balanced;
-    let fogColor = 0x162447;
+    let fogColor = 0x38bdf8;
+
+    const nextSky = createSkyDomeTexture(currentLighting);
+    skyDome.material.map = nextSky;
+    skyDome.material.needsUpdate = true;
+    if (currentSkyTexture && currentSkyTexture !== nextSky) {
+      currentSkyTexture.dispose();
+    }
+    currentSkyTexture = nextSky;
 
     if (currentLighting === 'sunset') {
-      fogColor = 0x3b1d4a;
-      scene.background = new THREE.Color(0x2b133d);
+      fogColor = 0x581c87;
+      scene.background = new THREE.Color(0x3b1d4a);
       hemiLight.color.setHex(0xfda4af);
-      hemiLight.groundColor.setHex(0x1e1b4b);
-      hemiLight.intensity = 1.05;
+      hemiLight.groundColor.setHex(0x312e81);
+      hemiLight.intensity = 1.25;
       dirLight.color.setHex(0xfdba74);
-      dirLight.intensity = 1.9;
-      ground.material.color.setHex(0x261a3b);
+      dirLight.intensity = 2.15;
+      ground.material.color.setHex(0xfde68a);
       moteMat.color.setHex(0xf9a8d4);
     } else if (currentLighting === 'night') {
-      fogColor = 0x070b18;
+      fogColor = 0x0c1933;
       scene.background = new THREE.Color(0x070b18);
       hemiLight.color.setHex(0x60a5fa);
-      hemiLight.groundColor.setHex(0x0f172a);
-      hemiLight.intensity = 0.85;
+      hemiLight.groundColor.setHex(0x1e293b);
+      hemiLight.intensity = 1.05;
       dirLight.color.setHex(0x93c5fd);
-      dirLight.intensity = 1.15;
-      ground.material.color.setHex(0x0f172a);
+      dirLight.intensity = 1.45;
+      ground.material.color.setHex(0x94a3b8);
       moteMat.color.setHex(0x38bdf8);
     } else {
-      fogColor = 0x1e3a5f;
-      scene.background = new THREE.Color(0x1c416b);
-      hemiLight.color.setHex(0xe0f2fe);
-      hemiLight.groundColor.setHex(0x1e293b);
-      hemiLight.intensity = 1.25;
+      fogColor = 0x7dd3fc;
+      scene.background = new THREE.Color(0x38bdf8);
+      hemiLight.color.setHex(0xf0f9ff);
+      hemiLight.groundColor.setHex(0x475569);
+      hemiLight.intensity = 1.5;
       dirLight.color.setHex(0xfffbeb);
-      dirLight.intensity = 2.0;
-      ground.material.color.setHex(0x1e293b);
+      dirLight.intensity = 2.3;
+      ground.material.color.setHex(0xffffff);
       moteMat.color.setHex(0xfef08a);
     }
 

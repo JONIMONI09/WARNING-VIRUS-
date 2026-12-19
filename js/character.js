@@ -7,7 +7,6 @@ import {
   BASE_WALK_SPEED,
   CHARACTER_CATALOG,
   GRAVITY,
-  PLAYER_RADIUS,
   TURN_SPEED,
 } from './config.js';
 import { clampPlayerPosition } from './logic.js';
@@ -22,21 +21,63 @@ function shortestAngleDiff(current, target) {
   return diff;
 }
 
-function findRightHandBone(root) {
+function findBone(root, candidates) {
   let found = null;
   root.traverse((obj) => {
     if (found) return;
     if (obj.isBone || obj.type === 'Object3D') {
-      if (
-        obj.name === 'mixamorig:RightHand' ||
-        obj.name === 'mixamorigRightHand' ||
-        obj.name === 'RightHand'
-      ) {
+      if (candidates.includes(obj.name)) {
         found = obj;
       }
     }
   });
   return found;
+}
+
+function getTeamPalette(team) {
+  if (team === 'enemy') {
+    return {
+      bodyTint: 0xef4444,
+      bodyLerp: 0.62,
+      visorColor: 0xf43f5e,
+      visorEmissive: 0xff2e55,
+      ringColor: 0xf43f5e,
+      capePrimary: '#be123c',
+      capeEdge: '#fca5a5',
+    };
+  }
+  if (team === 'ally') {
+    return {
+      bodyTint: 0x10b981,
+      bodyLerp: 0.56,
+      visorColor: 0x34d399,
+      visorEmissive: 0x22c55e,
+      ringColor: 0x22c55e,
+      capePrimary: '#059669',
+      capeEdge: '#a7f3d0',
+    };
+  }
+  if (team === 'mentor') {
+    return {
+      bodyTint: 0xf59e0b,
+      bodyLerp: 0.58,
+      visorColor: 0xfde047,
+      visorEmissive: 0xfbbf24,
+      ringColor: 0xfbbf24,
+      capePrimary: '#f59e0b',
+      capeEdge: '#fef08a',
+    };
+  }
+  // Vibrant superhero cobalt/cyan armor for hero
+  return {
+    bodyTint: 0x2563eb,
+    bodyLerp: 0.58,
+    visorColor: 0x38bdf8,
+    visorEmissive: 0x00d9ff,
+    ringColor: 0x38bdf8,
+    capePrimary: '#e11d48',
+    capeEdge: '#fbbf24',
+  };
 }
 
 export class HumanCharacter {
@@ -52,6 +93,8 @@ export class HumanCharacter {
     this.alive = true;
     this.hitFlashTimer = 0;
 
+    const palette = getTeamPalette(this.team);
+
     this.root = new THREE.Group();
     this.model = gltf.scene;
     this.materials = [];
@@ -63,28 +106,44 @@ export class HumanCharacter {
         node.frustumCulled = false;
         if (node.material) {
           // Clone material per character so hit flashes & team tints don't leak across characters
-          node.material = node.material.clone();
-          node.material.depthWrite = true;
-          node.material.side = THREE.DoubleSide;
-          if (node.material.map) {
-            node.material.map.colorSpace = THREE.SRGBColorSpace;
-            node.material.map.needsUpdate = true;
+          const mat = node.material.clone();
+          node.material = mat;
+          mat.depthWrite = true;
+          mat.side = THREE.DoubleSide;
+          if (mat.map) {
+            mat.map.colorSpace = THREE.SRGBColorSpace;
+            mat.map.needsUpdate = true;
           }
-          if (typeof node.material.metalness === 'number') {
-            node.material.metalness = Math.min(node.material.metalness, 0.45);
+
+          const lowerName = `${node.name || ''} ${mat.name || ''}`.toLowerCase();
+          const isVisor = lowerName.includes('visor') || lowerName.includes('eye');
+
+          if (isVisor) {
+            if (mat.color) mat.color.setHex(palette.visorColor);
+            if (mat.emissive) mat.emissive.setHex(palette.visorEmissive);
+            mat.emissiveIntensity = 1.65;
+            mat.roughness = 0.12;
+            mat.metalness = 0.85;
+          } else {
+            if (mat.color) {
+              mat.color.lerp(new THREE.Color(palette.bodyTint), palette.bodyLerp);
+            }
+            if (mat.emissive) {
+              mat.emissive.setHex(palette.bodyTint);
+              mat.emissiveIntensity = 0.08;
+            }
+            if (typeof mat.metalness === 'number') {
+              mat.metalness = this.team === 'hero' ? 0.42 : 0.35;
+            }
+            if (typeof mat.roughness === 'number') {
+              mat.roughness = this.team === 'hero' ? 0.36 : 0.42;
+            }
           }
-          if (typeof node.material.roughness === 'number') {
-            node.material.roughness = Math.max(node.material.roughness, 0.42);
-          }
-          if (this.team === 'enemy' && node.material.color) {
-            node.material.color.lerp(new THREE.Color(0xef4444), 0.42);
-          } else if (this.team === 'ally' && node.material.color) {
-            node.material.color.lerp(new THREE.Color(0x22c55e), 0.28);
-          } else if (this.team === 'mentor' && node.material.color) {
-            node.material.color.lerp(new THREE.Color(0xfbbf24), 0.35);
-          }
-          node.material.needsUpdate = true;
-          this.materials.push(node.material);
+
+          mat.userData.baseEmissiveHex = mat.emissive ? mat.emissive.getHex() : 0x000000;
+          mat.userData.baseEmissiveIntensity = mat.emissiveIntensity || 0;
+          mat.needsUpdate = true;
+          this.materials.push(mat);
         }
       }
     });
@@ -102,18 +161,10 @@ export class HumanCharacter {
     this.root.add(this.model);
 
     // Team ring under character
-    const ringColor =
-      this.team === 'enemy'
-        ? 0xf43f5e
-        : this.team === 'ally'
-          ? 0x22c55e
-          : this.team === 'mentor'
-            ? 0xfbbf24
-            : 0x38bdf8;
     this.teamRing = new THREE.Mesh(
       new THREE.RingGeometry(0.62, 0.82, 28),
       new THREE.MeshBasicMaterial({
-        color: ringColor,
+        color: palette.ringColor,
         side: THREE.DoubleSide,
         transparent: true,
         opacity: 0.78,
@@ -123,11 +174,24 @@ export class HumanCharacter {
     this.teamRing.position.y = 0.04;
     this.root.add(this.teamRing);
 
-    // Superhero cape for hero & mentor
+    // Bones for rigged weapon & superhero cape attachment
+    this.rightHandBone = findBone(this.model, [
+      'mixamorig:RightHand',
+      'mixamorigRightHand',
+      'RightHand',
+    ]);
+    this.spineBone = findBone(this.model, [
+      'mixamorig:Spine2',
+      'mixamorigSpine2',
+      'Spine2',
+    ]);
+
+    // Superhero cape attached to torso/back (hero & mentor)
     this.cape = null;
     if (this.team === 'hero' || this.team === 'mentor') {
-      this.cape = createSuperheroCape(this.team === 'mentor' ? 0xfbbf24 : 0xec4899);
+      this.cape = createSuperheroCape(palette.capePrimary, palette.capeEdge);
       this.root.add(this.cape);
+      this.cape.position.set(0, spec.height * 0.82, -0.18);
     }
 
     // Floating compact world HP bar (for enemies & allies)
@@ -168,7 +232,6 @@ export class HumanCharacter {
     this.attackAnimTimer = 0;
 
     // Weapon bone attachment
-    this.rightHandBone = findRightHandBone(this.model);
     this.weaponMesh = null;
     this.weaponTierId = null;
     if (this.team !== 'mentor') {
@@ -306,20 +369,27 @@ export class HumanCharacter {
       for (const m of this.materials) {
         if (m.emissive) {
           m.emissive.setHex(0xffffff);
-          m.emissiveIntensity = 0.65;
+          m.emissiveIntensity = 0.72;
         }
       }
     } else {
       for (const m of this.materials) {
         if (m.emissive) {
-          m.emissiveIntensity = 0;
+          m.emissive.setHex(m.userData.baseEmissiveHex || 0x000000);
+          m.emissiveIntensity = m.userData.baseEmissiveIntensity || 0;
         }
       }
     }
 
     if (this.cape) {
-      const flutter = 0.18 + Math.min(0.65, this.speed * 0.065);
-      this.cape.rotation.x = flutter + Math.sin(elapsed * 9) * (0.04 + this.speed * 0.008);
+      const flutter = 0.22 + Math.min(0.68, this.speed * 0.068);
+      this.cape.rotation.x = flutter + Math.sin(elapsed * 8.5) * (0.045 + this.speed * 0.008);
+      this.cape.rotation.z = Math.sin(elapsed * 3.1) * 0.025;
+    }
+
+    if (this.weaponMesh) {
+      const swing = this.attackAnimTimer > 0 ? Math.sin(this.attackAnimTimer * 28) * 0.52 : 0;
+      this.weaponMesh.rotation.x = swing + Math.sin(elapsed * 2.4) * 0.03;
     }
 
     if (this.attackAnimTimer > 0) {
