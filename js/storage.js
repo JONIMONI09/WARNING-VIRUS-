@@ -4,7 +4,7 @@ import {
   GRAPHICS_PRESETS,
   STAT_UPGRADES,
   WEAPON_TIERS,
-} from './config.js?v=7.6.1';
+} from './config.js?v=7.6.2';
 
 export const SAVE_STORAGE_KEY = 'solaris_arena_save_v1';
 export const CURRENT_SAVE_SCHEMA_VERSION = 1;
@@ -32,7 +32,10 @@ export function createDefaultSaveData() {
     wave: 1,
     crewLevel: 0,
     bodyguardCount: 0,
+    normalBodyguardCount: 0,
+    bodyguardMasteryLevel: 0,
     hiredAllies: 1,
+    squadVehicleCharges: 100,
     ownedVehicles: [],
     demonEyeDefeated: false,
     missileAutoHoming: true,
@@ -41,6 +44,7 @@ export function createDefaultSaveData() {
     mapId: 'solaris',
     storyStep: 0,
     petOwned: false,
+    autoFeedPet: false,
     petLevel: 1,
     petEnergy: 100,
     x: 0,
@@ -153,8 +157,11 @@ export function sanitizeAndMigrateSave(rawInput, options = {}) {
     ['questStage', 0, 3, 'quest stage'],
     ['wave', 1, 999, 'wave'],
     ['crewLevel', 0, 99, 'crew level'],
-    ['bodyguardCount', 0, 8, 'bodyguards'],
+    ['bodyguardCount', 0, 6, 'bodyguards'],
+    ['normalBodyguardCount', 0, 6, 'normal bodyguards'],
+    ['bodyguardMasteryLevel', 0, 50, 'bodyguard mastery level'],
     ['hiredAllies', 0, 12, 'hired allies'],
+    ['squadVehicleCharges', 0, 100, 'squad vehicle charges'],
     ['missileShellTier', 1, 4, 'missile shell tier'],
     ['storyStep', 0, 6, 'story step'],
     ['petLevel', 1, 99, 'pet level'],
@@ -183,6 +190,10 @@ export function sanitizeAndMigrateSave(rawInput, options = {}) {
 
   if ('petOwned' in payload && typeof payload.petOwned === 'boolean') {
     data.petOwned = payload.petOwned;
+    recoveredCount += 1;
+  }
+  if ('autoFeedPet' in payload && typeof payload.autoFeedPet === 'boolean') {
+    data.autoFeedPet = payload.autoFeedPet;
     recoveredCount += 1;
   }
   if ('demonEyeDefeated' in payload && typeof payload.demonEyeDefeated === 'boolean') {

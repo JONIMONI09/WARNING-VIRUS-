@@ -644,3 +644,61 @@ test('v7.6.1 hides hero mesh while piloting and resets camera on vehicle/jet exi
   assert.match(mainSrc, /ch\.root\.visible = ch\.alive && !\(i === state\.activeIndex && state\.activeVehicle\);/);
   assert.match(mainSrc, /camera\.position\.set\(hero\.position\.x, hero\.position\.y \+ 5\.2, hero\.position\.z \+ 10\.5\);/);
 });
+
+test('v7.6.2 enforces full save-schema parity, CSP blob: connect-src, pointerlock OrbitControls guard & slot reservation', async () => {
+  const { createDefaultSaveData, sanitizeAndMigrateSave } = await import('../js/storage.js');
+  const defaults = createDefaultSaveData();
+  const sampleSave = {
+    ...defaults,
+    bodyguardCount: 6,
+    normalBodyguardCount: 6,
+    bodyguardMasteryLevel: 4,
+    autoFeedPet: true,
+    squadVehicleCharges: 42,
+  };
+  const { data } = sanitizeAndMigrateSave(sampleSave);
+  assert.equal(data.bodyguardCount, 6);
+  assert.equal(data.normalBodyguardCount, 6);
+  assert.equal(data.bodyguardMasteryLevel, 4);
+  assert.equal(data.autoFeedPet, true);
+  assert.equal(data.squadVehicleCharges, 42);
+
+  // Every persistent key in createDefaultSaveData() must appear in BOTH captureCurrentSaveData and applySaveDataToState
+  const mainSrc = readFileSync(resolve(process.cwd(), 'js/main.js'), 'utf8');
+  const capStart = mainSrc.indexOf('function captureCurrentSaveData');
+  const capEnd = mainSrc.indexOf('function setSaveStatus', capStart);
+  assert.ok(capStart !== -1 && capEnd > capStart);
+  const captureBlock = mainSrc.slice(capStart, capEnd);
+
+  const appStart = mainSrc.indexOf('function applySaveDataToState');
+  const appEnd = mainSrc.indexOf('if (data.lightingMode)', appStart);
+  assert.ok(appStart !== -1 && appEnd > appStart);
+  const applyBlock = mainSrc.slice(appStart, appEnd);
+
+  const skipInApply = new Set(['x', 'z', 'lightingMode', 'graphicsPreset', 'started']);
+  for (const key of Object.keys(defaults)) {
+    assert.ok(
+      captureBlock.includes(`${key}:`),
+      `Save serializer captureCurrentSaveData() is missing default save key: ${key}`
+    );
+    if (!skipInApply.has(key)) {
+      assert.ok(
+        applyBlock.includes(key),
+        `Save loader applySaveDataToState() is missing default save key: ${key}`
+      );
+    }
+  }
+
+  // Boot restore must restore BOTH rocket and normal bodyguards
+  assert.match(mainSrc, /spawnBodyguardBot\('normal', i\)/);
+  assert.match(mainSrc, /spawnBodyguardBot\('rocket', i\)/);
+  assert.match(mainSrc, /_pendingGuardSlots/);
+
+  // OrbitControls must be disabled while pointer-locked
+  assert.match(mainSrc, /controls\.enabled = !locked;/);
+
+  // CSP must allow blob: in both img-src and connect-src for GLTFLoader embedded textures
+  const htmlSrc = readFileSync(resolve(process.cwd(), 'index.html'), 'utf8');
+  assert.match(htmlSrc, /connect-src[^;]*blob:/);
+  assert.match(htmlSrc, /img-src[^;]*blob:/);
+});

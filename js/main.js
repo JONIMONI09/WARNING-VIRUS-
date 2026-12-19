@@ -15,7 +15,7 @@ import {
   STORY_CHAPTERS,
   VEHICLE_SHOP,
   WEAPON_TIERS,
-} from './config.js?v=7.6.1';
+} from './config.js?v=7.6.2';
 import {
   applyXpGain,
   assignDistinctMissileTargets,
@@ -44,15 +44,15 @@ import {
   isSimulationActive,
   shouldTriggerGroundSlam,
   xpForLevel,
-} from './logic.js?v=7.6.1';
-import { buildWorld } from './world.js?v=7.6.1';
-import { HumanCharacter } from './character.js?v=7.6.1';
-import { ArenaVehicle } from './vehicles.js?v=7.6.1';
-import { installGlobalErrorLogging, logger } from './logger.js?v=7.6.1';
-import { MechanicalPet } from './pets.js?v=7.6.1';
-import { InputController } from './input.js?v=7.6.1';
-import { sfx } from './audio.js?v=7.6.1';
-import { UpdateWatcher, reloadWithCacheBust } from './updater.js?v=7.6.1';
+} from './logic.js?v=7.6.2';
+import { buildWorld } from './world.js?v=7.6.2';
+import { HumanCharacter } from './character.js?v=7.6.2';
+import { ArenaVehicle } from './vehicles.js?v=7.6.2';
+import { installGlobalErrorLogging, logger } from './logger.js?v=7.6.2';
+import { MechanicalPet } from './pets.js?v=7.6.2';
+import { InputController } from './input.js?v=7.6.2';
+import { sfx } from './audio.js?v=7.6.2';
+import { UpdateWatcher, reloadWithCacheBust } from './updater.js?v=7.6.2';
 import {
   MAX_IMPORT_BYTES,
   buildSaveEnvelope,
@@ -61,7 +61,7 @@ import {
   loadGameFromBrowser,
   sanitizeAndMigrateSave,
   saveGameToBrowser,
-} from './storage.js?v=7.6.1';
+} from './storage.js?v=7.6.2';
 
 installGlobalErrorLogging();
 const isDesktopClient = typeof window !== 'undefined'
@@ -334,8 +334,15 @@ if (typeof document !== 'undefined' && isDesktopClient && dom.canvas) {
     camera.position.copy(controls.target).add(_pointerLockOffset);
     controls.update();
   });
+  dom.canvas.addEventListener('pointerdown', (e) => {
+    if (document.pointerLockElement === dom.canvas) {
+      e.stopPropagation();
+    }
+  }, true);
   document.addEventListener('pointerlockchange', () => {
-    logger.debug('Input', document.pointerLockElement === dom.canvas ? 'Mouse pointer locked' : 'Mouse pointer released (Esc)');
+    const locked = document.pointerLockElement === dom.canvas;
+    controls.enabled = !locked;
+    logger.debug('Input', locked ? 'Mouse pointer locked' : 'Mouse pointer released (Esc)');
   });
 }
 
@@ -1166,10 +1173,24 @@ function updateStoryTutorial() {
   }
 }
 
-async function spawnBodyguardBot(role = 'rocket') {
+const _pendingGuardSlots = { rocket: new Set(), normal: new Set() };
+
+async function spawnBodyguardBot(role = 'rocket', forcedSlotIdx = null) {
   const isNormal = role === 'normal';
-  const sameRole = state.bodyguards.filter((b) => (b.guardRole || 'rocket') === role);
-  const roleIdx = sameRole.length;
+  const pendingSet = isNormal ? _pendingGuardSlots.normal : _pendingGuardSlots.rocket;
+  let roleIdx = forcedSlotIdx;
+  if (roleIdx === null) {
+    const usedSlots = new Set(
+      state.bodyguards
+        .filter((b) => (b.guardRole || 'rocket') === role)
+        .map((b) => b.guardSlot)
+    );
+    for (const s of pendingSet) usedSlots.add(s);
+    roleIdx = 0;
+    while (usedSlots.has(roleIdx)) roleIdx += 1;
+  }
+  pendingSet.add(roleIdx);
+  try {
   const ringDist = isNormal ? 7.8 : 11.4;
   const angle = (roleIdx / 6) * Math.PI * 2;
   const hero = getHero();
@@ -1201,6 +1222,9 @@ async function spawnBodyguardBot(role = 'rocket') {
   state.characters.push(bg);
   state.bodyguards.push(bg);
   logger.info('Bodyguard', `Recruited ${bg.name}`, { role, total: state.bodyguards.length, mastery });
+  } finally {
+    pendingSet.delete(roleIdx);
+  }
 }
 
 function renderMissileShellShop() {
@@ -2150,7 +2174,10 @@ function captureCurrentSaveData() {
     wave: state.wave,
     crewLevel: state.crewLevel,
     bodyguardCount: state.bodyguardCount,
+    normalBodyguardCount: state.normalBodyguardCount || 0,
+    bodyguardMasteryLevel: state.bodyguardMasteryLevel || 0,
     hiredAllies: state.hiredAllies,
+    squadVehicleCharges: typeof state.squadVehicleCharges === 'number' ? state.squadVehicleCharges : 100,
     ownedVehicles: state.vehicles.map((v) => ({
       type: v.type,
       hp: Math.round(v.hp),
@@ -2164,6 +2191,7 @@ function captureCurrentSaveData() {
     mapId: world.getMapId(),
     storyStep: state.storyStep,
     petOwned: state.petOwned,
+    autoFeedPet: Boolean(state.autoFeedPet),
     petLevel: state.petLevel,
     petEnergy: state.pet ? Math.round(state.pet.energy) : state.petEnergy,
     x: hero ? hero.position.x : 0,
@@ -2211,7 +2239,10 @@ function applySaveDataToState(data, restoreStarted = false) {
   state.wave = Math.max(1, Number(data.wave) || 1);
   state.crewLevel = Math.max(0, Number(data.crewLevel) || 0);
   state.bodyguardCount = Math.max(0, Math.min(6, Number(data.bodyguardCount) || 0));
+  state.normalBodyguardCount = Math.max(0, Math.min(6, Number(data.normalBodyguardCount) || 0));
+  state.bodyguardMasteryLevel = Math.max(0, Math.min(50, Number(data.bodyguardMasteryLevel) || 0));
   state.hiredAllies = Math.max(1, Number(data.hiredAllies) || 1);
+  if (typeof data.squadVehicleCharges === 'number') state.squadVehicleCharges = Math.max(0, Math.min(100, data.squadVehicleCharges));
   state.demonEyeDefeated = Boolean(data.demonEyeDefeated);
   if (typeof data.missileAutoHoming === 'boolean') state.missileAutoHoming = data.missileAutoHoming;
   if (data.aimLockMode === 'closest' || data.aimLockMode === 'lowest_hp') state.aimLockMode = data.aimLockMode;
@@ -2227,6 +2258,7 @@ function applySaveDataToState(data, restoreStarted = false) {
   if (data.mapId) world.setMap(data.mapId);
   if (typeof data.storyStep === 'number') state.storyStep = Math.max(0, Math.min(STORY_CHAPTERS.length, data.storyStep));
   if (typeof data.petOwned === 'boolean') state.petOwned = data.petOwned;
+  if (typeof data.autoFeedPet === 'boolean') state.autoFeedPet = data.autoFeedPet;
   if (typeof data.petLevel === 'number') state.petLevel = Math.max(1, data.petLevel);
   if (typeof data.petEnergy === 'number') state.petEnergy = Math.max(0, Math.min(100, data.petEnergy));
   state.shield = computeMaxShield(state.upgrades.shield || 0);
@@ -2685,8 +2717,13 @@ async function init() {
     if (state.petOwned) {
       await spawnOrRestorePet();
     }
-    for (let i = state.bodyguards.length; i < state.bodyguardCount; i++) {
-      await spawnBodyguardBot();
+    const existingRocket = state.bodyguards.filter((b) => (b.guardRole || 'rocket') === 'rocket').length;
+    for (let i = existingRocket; i < state.bodyguardCount; i++) {
+      await spawnBodyguardBot('rocket', i);
+    }
+    const existingNormal = state.bodyguards.filter((b) => b.guardRole === 'normal').length;
+    for (let i = existingNormal; i < (state.normalBodyguardCount || 0); i++) {
+      await spawnBodyguardBot('normal', i);
     }
     // Restore purchased vehicles cleanly inside safe arena bounds!
     if (Array.isArray(state.pendingVehicles) && state.pendingVehicles.length > 0 && state.vehicles.length === 0) {

@@ -1,5 +1,14 @@
 # Solaris Arena 3D — Project TODO & Audit
 
+## Completed (v7.6.2)
+
+- [x] Add `blob:` to `index.html` CSP `connect-src` so embedded `GLTFLoader` GLB textures load cleanly in Firefox/Chrome
+- [x] Disable `OrbitControls` while PC Pointer Lock is active (`controls.enabled = !locked` + capture `pointerdown` guard) to stop `InvalidStateError` spam at `OrbitControls.js:1122`
+- [x] Persist & restore `normalBodyguardCount`, `bodyguardMasteryLevel`, `autoFeedPet`, and `squadVehicleCharges` across `js/storage.js` and `js/main.js` (including boot respawn of both Rocket and Elite Normal bodyguards)
+- [x] Reserve bodyguard slots synchronously (`_pendingGuardSlots`) to eliminate the concurrent `Guard #1` async spawn race
+- [x] Add automated **Save-Schema Parity** test (#47) enforcing that every default save key is serialized, sanitized, and restored across reloads
+- [x] Stamp all internal ES module imports and `index.html` with `?v=7.6.2`
+
 ## Completed (v7.3.0)
 
 - [x] Fix **duplicate `maxHp: 260` bug** in `js/world.js` that silently overwrote `25,000,000,000` tower HP on map changes
