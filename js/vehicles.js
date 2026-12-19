@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three/three.module.js';
-import { computeVehicleMobility } from './logic.js?v=7.0.0';
+import { computeVehicleMobility } from './logic.js?v=7.1.0';
 
 function mat(color, metalness = 0.65, roughness = 0.32) {
   return new THREE.MeshStandardMaterial({ color, metalness, roughness });
@@ -39,6 +39,7 @@ export class ArenaVehicle {
     this.smokeTimer = 0;
     this.crewPilot = null;
     this.turretYaw = 0;
+    this.daemonMode = false;
 
     this.root = new THREE.Group();
     this.bodyGroup = new THREE.Group();
@@ -231,11 +232,17 @@ export class ArenaVehicle {
     return false;
   }
 
+  setDaemonMode(enabled) {
+    if (this.daemonMode === enabled) return;
+    this.daemonMode = Boolean(enabled);
+    this._syncDamageVisuals();
+  }
+
   _syncDamageVisuals() {
     const ratio = this.hp / Math.max(1, this.maxHp);
     for (const m of this.damageMaterials) {
       if (!m.color) continue;
-      m.color.setHex(m.userData.baseColor);
+      m.color.setHex(this.daemonMode ? 0xe11d48 : m.userData.baseColor);
       if (ratio <= 0) {
         m.color.lerp(new THREE.Color(0x0f172a), 0.78);
       } else if (ratio < 0.25) {

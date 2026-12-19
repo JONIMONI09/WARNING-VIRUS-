@@ -1,5 +1,13 @@
 # Solaris Arena 3D — Project TODO & Audit
 
+## Completed (v7.1.0)
+
+- [x] Fix **`Daemon Soulreaper`** so hits **infect & convert regular enemies WITHOUT instant-killing them** (`infectWithDaemon`) — they fight former allies, spread the curse on hit, get drained for HP without dying early, and trigger a **12.5m Super Explosion** that chain-infects nearby bots
+- [x] Add **Daemon Ultra Nova Blast** infection effect on regular enemies
+- [x] Add **Daemon Vehicle Possession** (`ArenaVehicle.setDaemonMode`): vehicles shift to crimson Daemon colors and **autonomously hunt & infect enemies** when exited while holding the Daemon weapon
+- [x] Raise **`Daemon Soulreaper`** price to **`500,000 Shards`** (still gated behind defeating **Demon Eye**) and grant **1.75x income multiplier** (`computeMoneyGain`)
+- [x] Stamp all 22 internal ES module imports and `index.html` with `?v=7.1.0`
+
 ## Completed (v7.0.0)
 
 - [x] Raise **Tower HP to 25 Billion** (`25,000,000,000 HP` in `js/world.js`) — truly unbreakable by one-shots

@@ -11,8 +11,8 @@ export const MAX_ACTIVE_CRYSTALS = 12;
 export const SPAWN_SHIELD_DURATION = 3.0;
 
 export const REPO_SLUG = 'JONIMONI09/solaris-arena-3d';
-export const APP_VERSION = '7.0.0';
-export const APP_BUILD_TIMESTAMP = '2026-12-19T15:20:00Z';
+export const APP_VERSION = '7.1.0';
+export const APP_BUILD_TIMESTAMP = '2026-12-19T15:24:00Z';
 
 export const GRAPHICS_PRESETS = {
   low: {
@@ -111,8 +111,9 @@ export const WEAPON_TIERS = [
     id: 'daemon_reaper',
     tier: 6,
     name: 'Daemon Soulreaper',
-    cost: 200000,
+    cost: 500000,
     requiresDemonEye: true,
+    incomeMultiplier: 1.75,
     damage: 210,
     range: 52,
     cooldown: 0.22,
@@ -121,7 +122,7 @@ export const WEAPON_TIERS = [
     accent: 0xfecdd3,
     lifesteal: 0.28,
     mindControl: true,
-    description: 'OP relic: drains enemy life to heal you and turns regular bots against their allies until they explode. (No effect on Mega Boss.)',
+    description: 'OP relic (500K): infects enemies to fight & spread the curse, drains HP without instant kills until a massive Super Explosion, possesses exited vehicles, and gives 1.75x income.',
   },
 ];
 

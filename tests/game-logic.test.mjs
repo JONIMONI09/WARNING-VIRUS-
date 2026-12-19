@@ -436,7 +436,9 @@ test('v7.0.0 persists ownedVehicles and enforces 200k Demon Eye weapon lock & 25
   assert.equal(res.data.missileShellTier, 3);
 
   const daemon = WEAPON_TIERS.find((w) => w.id === 'daemon_reaper');
-  assert.equal(daemon.cost, 200000);
+  assert.equal(daemon.cost, 500000);
+  assert.equal(daemon.incomeMultiplier, 1.75);
+  assert.equal(computeMoneyGain(100, 0, 0, 0.99, true), 175);
   assert.equal(daemon.requiresDemonEye, true);
   assert.ok(MISSILE_SHELLS.length >= 4);
 

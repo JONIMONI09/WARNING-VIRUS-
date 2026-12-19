@@ -15,7 +15,7 @@ import {
   STORY_CHAPTERS,
   VEHICLE_SHOP,
   WEAPON_TIERS,
-} from './config.js?v=7.0.0';
+} from './config.js?v=7.1.0';
 import {
   applyXpGain,
   assignDistinctMissileTargets,
@@ -39,15 +39,15 @@ import {
   isSimulationActive,
   shouldTriggerGroundSlam,
   xpForLevel,
-} from './logic.js?v=7.0.0';
-import { buildWorld } from './world.js?v=7.0.0';
-import { HumanCharacter } from './character.js?v=7.0.0';
-import { ArenaVehicle } from './vehicles.js?v=7.0.0';
-import { installGlobalErrorLogging, logger } from './logger.js?v=7.0.0';
-import { MechanicalPet } from './pets.js?v=7.0.0';
-import { InputController } from './input.js?v=7.0.0';
-import { sfx } from './audio.js?v=7.0.0';
-import { UpdateWatcher, reloadWithCacheBust } from './updater.js?v=7.0.0';
+} from './logic.js?v=7.1.0';
+import { buildWorld } from './world.js?v=7.1.0';
+import { HumanCharacter } from './character.js?v=7.1.0';
+import { ArenaVehicle } from './vehicles.js?v=7.1.0';
+import { installGlobalErrorLogging, logger } from './logger.js?v=7.1.0';
+import { MechanicalPet } from './pets.js?v=7.1.0';
+import { InputController } from './input.js?v=7.1.0';
+import { sfx } from './audio.js?v=7.1.0';
+import { UpdateWatcher, reloadWithCacheBust } from './updater.js?v=7.1.0';
 import {
   MAX_IMPORT_BYTES,
   buildSaveEnvelope,
@@ -56,7 +56,7 @@ import {
   loadGameFromBrowser,
   sanitizeAndMigrateSave,
   saveGameToBrowser,
-} from './storage.js?v=7.0.0';
+} from './storage.js?v=7.1.0';
 
 installGlobalErrorLogging();
 const isDesktopClient = typeof window !== 'undefined'
@@ -285,6 +285,23 @@ function getHero() {
   return state.characters[state.activeIndex] || null;
 }
 
+function isDaemonActive() {
+  return state.weaponTier === 6 || state.unlockedWeapons.has(6);
+}
+
+function infectWithDaemon(target) {
+  if (!target || !target.alive || target.isBoss || target.team === 'hero' || target.team === 'mentor') return false;
+  if (target.daemonInfected) return false;
+  target.team = 'ally';
+  target.daemonInfected = true;
+  target.charmedTimer = 9.0;
+  target.hp = Math.max(target.hp, Math.round(target.maxHp * 0.85));
+  spawnShockwaveRing(target.position.x, 0.22, target.position.z, 0xe11d48, 4.2, 0.42);
+  spawnBurst(target.position.x, 1.2, target.position.z, 0xe11d48, 12, 8);
+  logger.info('Daemon', `Infected ${target.name} — now fighting former allies`);
+  return true;
+}
+
 function getHeroStats() {
   return computeHeroStats(state.level, state.upgrades, state.weaponTier);
 }
@@ -443,6 +460,7 @@ function fireProjectile(shooter, dirX, dirZ, isHeroShot = false) {
     mesh,
     team: shooter.team,
     fromHero: isHeroShot,
+    isDaemonShot: (isHeroShot && state.weaponTier === 6) || Boolean(shooter.daemonInfected),
     vx: dirX * speed,
     vz: dirZ * speed,
     damage,
@@ -462,7 +480,9 @@ function grantXpAndShards(xpAmount, shardAmount) {
   const adjustedShards = computeMoneyGain(
     shardAmount,
     state.upgrades.moneyBonus || 0,
-    state.upgrades.luckyCharm || 0
+    state.upgrades.luckyCharm || 0,
+    Math.random(),
+    isDaemonActive()
   );
   state.shards += adjustedShards;
   const res = applyXpGain(state.level, state.xp, xpAmount);
@@ -1309,7 +1329,13 @@ function triggerUltraAttack() {
       ch.position.z - hero.position.z
     );
     if (dist <= radius) {
-      const defeated = ch.takeDamage(stats.ultraDamage, hero.position.x, hero.position.z);
+      let defeated = false;
+      if (state.weaponTier === 6 && !ch.isBoss) {
+        infectWithDaemon(ch);
+        hero.heal(20);
+      } else {
+        defeated = ch.takeDamage(stats.ultraDamage, hero.position.x, hero.position.z);
+      }
       spawnBurst(ch.position.x, 1.3, ch.position.z, 0xf43f5e, 14, 11);
       if (defeated) {
         handleEnemyDefeated(ch);
@@ -2448,6 +2474,32 @@ function animate(now) {
         }
       }
     }
+    const daemonVeh = state.weaponTier === 6;
+    if (v.setDaemonMode) v.setDaemonMode(daemonVeh);
+    // Autonomous Daemon-possessed vehicle drives & fires when exited!
+    if (daemonVeh && v.alive && !v.occupied && !v.stowed) {
+      let targetE = null;
+      let bestD = 42;
+      for (const ch of state.characters) {
+        if (!ch.alive || ch.team !== 'enemy') continue;
+        const dd = Math.hypot(ch.position.x - v.position.x, ch.position.z - v.position.z);
+        if (dd < bestD) { bestD = dd; targetE = ch; }
+      }
+      if (targetE) {
+        const dx = (targetE.position.x - v.position.x) / Math.max(0.01, bestD);
+        const dz = (targetE.position.z - v.position.z) / Math.max(0.01, bestD);
+        v.yaw = Math.atan2(dx, dz);
+        v.root.rotation.y = v.yaw;
+        if (bestD > 10) {
+          v.position.x = Math.max(-(ARENA_HALF_SIZE - 5), Math.min(ARENA_HALF_SIZE - 5, v.position.x + dx * 9.5 * dt));
+          v.position.z = Math.max(-(ARENA_HALF_SIZE - 5), Math.min(ARENA_HALF_SIZE - 5, v.position.z + dz * 9.5 * dt));
+        }
+        if (v.fireCooldown <= 0) {
+          v.fireCooldown = 0.52;
+          fireProjectile({ team: 'ally', daemonInfected: true, position: v.position, getMuzzleWorldPosition: (vec) => v.getMuzzleWorldPosition(vec) }, dx, dz, false);
+        }
+      }
+    }
     v.updateVisuals(dt, elapsed, camera);
     if (v.alive && v !== state.activeVehicle && hero) {
       const vd = Math.hypot(v.position.x - hero.position.x, v.position.z - hero.position.z);
@@ -2740,8 +2792,21 @@ function animate(now) {
       if (ch.charmedTimer <= 0) {
         ch.alive = false;
         ch.hp = 0;
-        spawnShockwaveRing(ch.position.x, 0.25, ch.position.z, 0xe11d48, 6.5, 0.45);
-        spawnBurst(ch.position.x, 1.4, ch.position.z, 0xf97316, 22, 13);
+        spawnShockwaveRing(ch.position.x, 0.25, ch.position.z, 0xe11d48, 12.5, 0.65);
+        spawnBurst(ch.position.x, 1.4, ch.position.z, 0xf97316, 36, 18);
+        state.screenShake = Math.max(state.screenShake, 0.55);
+        // Super Explosion spreads infection & blasts nearby enemies!
+        for (const other of state.characters) {
+          if (!other.alive || other === ch || other.team !== 'enemy') continue;
+          const od = Math.hypot(other.position.x - ch.position.x, other.position.z - ch.position.z);
+          if (od < 11) {
+            if (!other.isBoss) {
+              infectWithDaemon(other);
+            } else {
+              other.takeDamage(260, ch.position.x, ch.position.z);
+            }
+          }
+        }
         handleEnemyDefeated(ch);
       }
     }
@@ -2980,19 +3045,23 @@ function animate(now) {
               spawnBurst(ch.position.x, 1.8, ch.position.z, 0xfbbf24, 6, 6);
             }
           }
-          const dead = ch === hero ? damageHeroWithArmorAndShield(ch, finalDmg, p.mesh.position.x, p.mesh.position.z) : ch.takeDamage(finalDmg, p.mesh.position.x, p.mesh.position.z);
-          // OP Daemon Soulreaper: lifesteal heals hero & mind-controls regular bots (NOT Mega Boss!)
-          if (p.fromHero && hero && hero.alive) {
-            const wDef = WEAPON_TIERS.find((w) => w.tier === state.weaponTier);
-            if (wDef && wDef.lifesteal) {
-              hero.heal(Math.max(2, Math.round(finalDmg * wDef.lifesteal)));
+          let dead = false;
+          if (p.isDaemonShot && ch.team === 'enemy' && !ch.isBoss) {
+            // Infect WITHOUT instant killing so they fight their own team & spread the curse!
+            const newlyInfected = infectWithDaemon(ch);
+            if (newlyInfected) {
+              showEventBanner(`${ch.name} INFECTED! SPREADING CURSE!`);
             }
-            if (wDef && wDef.mindControl && ch.team === 'enemy' && !ch.isBoss && ch.alive) {
-              ch.team = 'ally';
-              ch.charmedTimer = 9.0;
-              spawnShockwaveRing(ch.position.x, 0.2, ch.position.z, 0xe11d48, 3.8, 0.4);
-              logger.info('Weapon', `Daemon Soulreaper converted ${ch.name} to fight for your team`);
-              showEventBanner(`${ch.name} CORRUPTED TO YOUR SIDE!`);
+            if (hero && hero.alive) hero.heal(18);
+          } else if (p.isDaemonShot && ch.daemonInfected && ch !== hero) {
+            // Drain life into hero without killing early — explodes when timer finishes!
+            if (hero && hero.alive) hero.heal(22);
+            ch.charmedTimer = Math.max(0.25, (ch.charmedTimer || 2.0) - 1.1);
+            spawnBurst(ch.position.x, 1.3, ch.position.z, 0xe11d48, 8, 6);
+          } else {
+            dead = ch === hero ? damageHeroWithArmorAndShield(ch, finalDmg, p.mesh.position.x, p.mesh.position.z) : ch.takeDamage(finalDmg, p.mesh.position.x, p.mesh.position.z);
+            if (p.fromHero && hero && hero.alive && state.weaponTier === 6) {
+              hero.heal(Math.max(6, Math.round(finalDmg * 0.28)));
             }
           }
           if (ch.team === 'enemy') {

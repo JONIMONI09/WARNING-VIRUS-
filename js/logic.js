@@ -6,7 +6,7 @@ import {
   PLAYER_RADIUS,
   STAT_UPGRADES,
   WEAPON_TIERS,
-} from './config.js?v=7.0.0';
+} from './config.js?v=7.1.0';
 
 export function xpForLevel(level) {
   const safeLevel = Math.max(1, Math.floor(level));
@@ -282,11 +282,12 @@ export function assignDistinctMissileTargets(missileCount, originX, originZ, can
   return assignments;
 }
 
-export function computeMoneyGain(baseShards, moneyBonusLevel = 0, luckyCharmLevel = 0, rng = Math.random()) {
+export function computeMoneyGain(baseShards, moneyBonusLevel = 0, luckyCharmLevel = 0, rng = Math.random(), daemonActive = false) {
   const bonusMult = 1 + Math.max(0, Number(moneyBonusLevel) || 0) * 0.25;
   const luckyChance = Math.min(0.65, Math.max(0, Number(luckyCharmLevel) || 0) * 0.05);
   const luckyMult = rng < luckyChance ? 1.5 : 1.0;
-  return Math.max(0, Math.round(Math.max(0, baseShards) * bonusMult * luckyMult));
+  const daemonMult = daemonActive ? 1.75 : 1.0;
+  return Math.max(0, Math.round(Math.max(0, baseShards) * bonusMult * luckyMult * daemonMult));
 }
 
 export function computeBodyguardBenefit(bodyguardCount = 0) {
