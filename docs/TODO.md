@@ -1,5 +1,15 @@
 # Solaris Arena 3D — Project TODO & Audit
 
+## Completed (v7.6.3)
+
+- [x] Research verified 2026 browser P2P hosting options (Trystero, PeerJS broker limits, `@metered-ca/realtime` + Open Relay TURN, Cloudflare Durable Objects Free Plan) in `docs/MULTIPLAYER_P2P_2026.md`
+- [x] Add organized documentation hub (`docs/README.md`) and prioritized roadmap (`docs/FEATURES_ROADMAP.md`)
+- [x] Update `README.md` and `AGENTS.md` indexes and CSP documentation (`blob:` for GLB textures)
+- [x] Add CSP-safe `js/profile.js` (nickname sanitization, player tag formatting, unambiguous room codes)
+- [x] Add transport-agnostic `js/p2p-protocol.js` (packet allowlist, per-peer rate limiter, bounded snapshot encoding & interpolation)
+- [x] Add automated unit test **#48** verifying profile, P2P protocol, rate limiter, and docs hub integrity
+- [x] Stamp all internal ES module imports and `index.html` with `?v=7.6.3`
+
 ## Completed (v7.6.2)
 
 - [x] Add `blob:` to `index.html` CSP `connect-src` so embedded `GLTFLoader` GLB textures load cleanly in Firefox/Chrome

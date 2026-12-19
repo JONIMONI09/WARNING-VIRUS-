@@ -702,3 +702,79 @@ test('v7.6.2 enforces full save-schema parity, CSP blob: connect-src, pointerloc
   assert.match(htmlSrc, /connect-src[^;]*blob:/);
   assert.match(htmlSrc, /img-src[^;]*blob:/);
 });
+
+test('v7.6.3 profile.js, p2p-protocol.js & organized docs hub pass security and integrity checks', async () => {
+  const {
+    sanitizeNickname,
+    formatPlayerTag,
+    generateRoomCode,
+    validateRoomCode,
+    createDefaultProfile,
+  } = await import('../js/profile.js');
+  const {
+    P2P_PROTOCOL_VERSION,
+    validatePacket,
+    encodeStateSnapshot,
+    createRateLimiter,
+    interpolateRemoteState,
+    createRoomInvitePath,
+  } = await import('../js/p2p-protocol.js');
+
+  // Nickname sanitization strips XSS/HTML/control chars and bounds length
+  assert.equal(sanitizeNickname('<script>alert(1)</script>'), 'scriptalert1script');
+  assert.equal(sanitizeNickname('  Nova   Pilot!  '), 'Nova Pilot');
+  assert.equal(sanitizeNickname('a', 'Fallback'), 'Fallback');
+  assert.equal(sanitizeNickname('A'.repeat(50)).length, 18);
+  assert.equal(formatPlayerTag('Nova', true, 12), '[HOST] Nova (Lv.12)');
+  const profile = createDefaultProfile('SolarAce');
+  assert.equal(profile.nickname, 'SolarAce');
+
+  // Room codes use unambiguous alphabet & validate strictly
+  const code = generateRoomCode();
+  assert.equal(code.length, 6);
+  assert.equal(validateRoomCode(code.toLowerCase()), code);
+  assert.equal(validateRoomCode('00IIOO'), null);
+  assert.equal(validateRoomCode('SHORT'), null);
+  assert.equal(createRoomInvitePath(code), `?room=${code}`);
+  assert.equal(createRoomInvitePath('BAD!'), null);
+
+  // Packet validation enforces protocol version, allowlist, bounds & sanitization
+  assert.equal(validatePacket(null).ok, false);
+  assert.equal(validatePacket({ v: 999, t: 'ping' }).ok, false);
+  assert.equal(validatePacket({ v: P2P_PROTOCOL_VERSION, t: 'eval' }).ok, false);
+
+  const hello = validatePacket({
+    v: P2P_PROTOCOL_VERSION,
+    t: 'hello',
+    nickname: '<b>Hero</b>',
+    level: 9999,
+    heroKey: 'xbot',
+  });
+  assert.equal(hello.ok, true);
+  assert.equal(hello.packet.nickname, 'bHerob');
+  assert.equal(hello.packet.level, 999);
+  assert.equal(hello.packet.heroKey, 'xbot');
+
+  const snap = encodeStateSnapshot({ x: 9999, y: -500, z: 12.345, guards: 25, alive: true });
+  assert.equal(snap.x, 256);
+  assert.equal(snap.y, -20);
+  assert.equal(snap.z, 12.35);
+  assert.equal(snap.guards, 12);
+
+  const interp = interpolateRemoteState({ x: 0, y: 0, z: 0, ry: 0 }, { x: 10, y: 4, z: -6, ry: 1 }, 0.5);
+  assert.deepEqual(interp, { x: 5, y: 2, z: -3, ry: 0.5 });
+
+  // Rate limiter blocks flood beyond maxEvents within window
+  const limiter = createRateLimiter({ maxEvents: 2, windowMs: 1000 });
+  assert.equal(limiter.allow('peerA', 100), true);
+  assert.equal(limiter.allow('peerA', 200), true);
+  assert.equal(limiter.allow('peerA', 300), false);
+  assert.equal(limiter.allow('peerA', 1200), true);
+  limiter.forget('peerA');
+
+  // Docs hub files exist
+  for (const docFile of ['docs/README.md', 'docs/MULTIPLAYER_P2P_2026.md', 'docs/FEATURES_ROADMAP.md']) {
+    const content = readFileSync(resolve(process.cwd(), docFile), 'utf8');
+    assert.ok(content.length > 400, `${docFile} should be substantive`);
+  }
+});

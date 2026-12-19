@@ -11,7 +11,7 @@ This repository (`solaris-arena-3d`) is a modular, strict-CSP, mobile-first 3D s
    - Always set `node.frustumCulled = false` on Mixamo `SkinnedMesh` nodes to avoid bone-pose culling glitches.
    - Always enforce `THREE.SRGBColorSpace` on diffuse textures (`material.map`) and compensate for Mixamo bone world scale (`getWorldScale`) when attaching weapons to `mixamorig:RightHand`.
 5. **Strict Security & Zero External CDNs**:
-   - Keep `Content-Security-Policy` strict (`script-src 'self'; style-src 'self'; connect-src 'self' https://api.github.com; object-src 'none'`).
+   - Keep `Content-Security-Policy` strict (`script-src 'self'; style-src 'self'; connect-src 'self' https://api.github.com blob:; object-src 'none'`).
    - Zero inline `<script>` / `<style>` / event-handler attributes, zero `.innerHTML` XSS sinks, and zero private tokens or secrets.
 6. **Zero Legacy Naming**: Do not reintroduce old repository names or unrelated references anywhere in active code or documentation.
 
@@ -24,4 +24,8 @@ This repository (`solaris-arena-3d`) is a modular, strict-CSP, mobile-first 3D s
 
 - `docs/RULES.md` — Coding, security, UI/layering, and naming standards
 - `docs/ARCHITECTURE.md` — Module map, GLB bone/scale contracts, and simulation loop
+- `docs/README.md` — Full documentation index hub
 - `docs/TESTING.md` — Unit test matrix, static verification checks, and browser testing notes
+- `docs/BODYGUARDS.md` — 12-bodyguard dual-ring system & mastery rules
+- `docs/MULTIPLAYER_P2P_2026.md` — 2026 browser P2P hosting architecture & CSP guide
+- `docs/FEATURES_ROADMAP.md` — Prioritized roadmap (profiles, nicknames, room codes, co-op)

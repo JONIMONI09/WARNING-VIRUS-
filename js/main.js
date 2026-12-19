@@ -15,7 +15,7 @@ import {
   STORY_CHAPTERS,
   VEHICLE_SHOP,
   WEAPON_TIERS,
-} from './config.js?v=7.6.2';
+} from './config.js?v=7.6.3';
 import {
   applyXpGain,
   assignDistinctMissileTargets,
@@ -44,15 +44,15 @@ import {
   isSimulationActive,
   shouldTriggerGroundSlam,
   xpForLevel,
-} from './logic.js?v=7.6.2';
-import { buildWorld } from './world.js?v=7.6.2';
-import { HumanCharacter } from './character.js?v=7.6.2';
-import { ArenaVehicle } from './vehicles.js?v=7.6.2';
-import { installGlobalErrorLogging, logger } from './logger.js?v=7.6.2';
-import { MechanicalPet } from './pets.js?v=7.6.2';
-import { InputController } from './input.js?v=7.6.2';
-import { sfx } from './audio.js?v=7.6.2';
-import { UpdateWatcher, reloadWithCacheBust } from './updater.js?v=7.6.2';
+} from './logic.js?v=7.6.3';
+import { buildWorld } from './world.js?v=7.6.3';
+import { HumanCharacter } from './character.js?v=7.6.3';
+import { ArenaVehicle } from './vehicles.js?v=7.6.3';
+import { installGlobalErrorLogging, logger } from './logger.js?v=7.6.3';
+import { MechanicalPet } from './pets.js?v=7.6.3';
+import { InputController } from './input.js?v=7.6.3';
+import { sfx } from './audio.js?v=7.6.3';
+import { UpdateWatcher, reloadWithCacheBust } from './updater.js?v=7.6.3';
 import {
   MAX_IMPORT_BYTES,
   buildSaveEnvelope,
@@ -61,7 +61,7 @@ import {
   loadGameFromBrowser,
   sanitizeAndMigrateSave,
   saveGameToBrowser,
-} from './storage.js?v=7.6.2';
+} from './storage.js?v=7.6.3';
 
 installGlobalErrorLogging();
 const isDesktopClient = typeof window !== 'undefined'

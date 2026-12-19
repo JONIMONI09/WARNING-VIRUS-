@@ -24,7 +24,11 @@ Live Demo (GitHub Pages): https://jonimoni09.github.io/solaris-arena-3d/
 - [`AGENTS.md`](AGENTS.md) — Engineering instructions for AI coding agents
 - [`docs/RULES.md`](docs/RULES.md) — Language, modularity, UI layering, and security rules
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — Module map, GLB contracts, and simulation pause gate
+- [`docs/README.md`](docs/README.md) — Complete documentation hub and index
 - [`docs/TESTING.md`](docs/TESTING.md) — Automated tests, static checks, and browser verification notes
+- [`docs/BODYGUARDS.md`](docs/BODYGUARDS.md) — 12-bodyguard dual-ring system, mastery & shield sharing
+- [`docs/MULTIPLAYER_P2P_2026.md`](docs/MULTIPLAYER_P2P_2026.md) — 2026 browser P2P hosting research (Trystero, PeerJS, Metered Realtime, Cloudflare Durable Objects)
+- [`docs/FEATURES_ROADMAP.md`](docs/FEATURES_ROADMAP.md) — Prioritized feature roadmap (Nicknames, Room Codes, Co-op, Replay, Leaderboards)
 
 ## Automated Testing
 
