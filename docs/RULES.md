@@ -23,3 +23,10 @@
 - Maintain strict CSP in `index.html` (`default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://api.github.com; font-src 'self'; object-src 'none'; base-uri 'self';`).
 - Never use `innerHTML`, `outerHTML`, `document.write`, `eval`, `new Function`, or inline `on*=` attributes.
 - Never commit secrets, tokens, or private credentials.
+
+## Strict Quality & Verification Gates (v7.6.0)
+- **Read-Before-Edit**: Inspect target functions, imports, and CSS class definitions before modifying any file.
+- **CSS Class Parity**: Every dynamically created shop row and button MUST use canonical classes (`upgrade-info`, `upgrade-name`, `upgrade-desc`, `upgrade-buy-btn`, `upgrade-buy-btn equipped`). Never invent unstyled button classes.
+- **Non-Conflated Team Counting**: Never let bodyguards or summoned allies block Daemon infection caps; track `countInfectedUnits()` independently.
+- **Mobile Entity Caps**: Cap simultaneous active vehicles (`2` on mobile, `4` on desktop) and dispose destroyed/excess meshes immediately.
+- **Mandatory Tests**: Every fix or feature must ship with passing `node --input-type=module --check` and `npm test` regression checks.

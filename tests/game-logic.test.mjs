@@ -621,3 +621,20 @@ test('v7.5.0 12-bodyguard system (6 rocket + 6 elite), +1.2% power/guard, spawn 
   assert.match(mainSrc, /Bodyguard Mastery/);
   assert.match(mainSrc, /ch\.isBodyguard && state\.spawnShieldTimer > 0/);
 });
+
+test('v7.6.0 fixes daemon infection cap, pet shop CSS parity, auto-fire/auto-rocket & mobile vehicle cap', async () => {
+  const { canRepairSquadVehicles, getMaxActiveVehicles } = await import('../js/logic.js');
+  assert.equal(canRepairSquadVehicles(100), false);
+  assert.equal(canRepairSquadVehicles(1), false);
+  assert.equal(canRepairSquadVehicles(0), true);
+  assert.equal(getMaxActiveVehicles(false), 2);
+  assert.equal(getMaxActiveVehicles(true), 4);
+
+  const mainSrc = readFileSync(resolve(process.cwd(), 'js/main.js'), 'utf8');
+  assert.match(mainSrc, /function countInfectedUnits\(/);
+  assert.match(mainSrc, /autoFireCooldown/);
+  assert.match(mainSrc, /squadVehicleCharges: 100/);
+  assert.equal(mainSrc.includes("'btn-primary'"), false);
+  assert.equal(mainSrc.includes("'btn-secondary'"), false);
+  assert.equal(mainSrc.includes("'upgrade-meta'"), false);
+});

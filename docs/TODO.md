@@ -136,3 +136,10 @@
 - [x] Share Spawn Shield immunity (`state.spawnShieldTimer > 0`) with all 12 bodyguards
 - [x] Unlock brutally expensive **Bodyguard Mastery** (`120,000 * 2.35^lvl` Shards) when both 6/6 tracks are maxed
 - [x] Document architecture and scaling formulas in `docs/BODYGUARDS.md`
+
+## v7.6.0 — Daemon Infection Fix, Pet Shop CSS Parity, Auto-Fire/Auto-Rocket & Mobile Vehicle Cap
+- [x] Decouple `infectWithDaemon()` from `countByTeam('ally')` using `countInfectedUnits()` (max 6) so bodyguards never block infection; reset attack cooldown immediately
+- [x] Fix Pet Shop & Airstrike button classes to canonical `upgrade-info`/`upgrade-name`/`upgrade-desc`/`upgrade-buy-btn` styling
+- [x] Add **Auto-Fire** (Hero Attack `>= 10`) and **Auto-Rocket** (Missile `>= 10`)
+- [x] Add `squadVehicleCharges` (100 reserves, repairable only at 0) and mobile-safe active vehicle cap (`2` mobile / `4` desktop) with explode/despawn cleanup
+- [x] Tighten `docs/RULES.md` with CSS Class Parity, Non-Conflated Team Counting, and Mobile Entity Cap rules

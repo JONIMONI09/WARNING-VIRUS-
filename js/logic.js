@@ -6,7 +6,7 @@ import {
   PLAYER_RADIUS,
   STAT_UPGRADES,
   WEAPON_TIERS,
-} from './config.js?v=7.5.0';
+} from './config.js?v=7.6.0';
 
 export function xpForLevel(level) {
   const safeLevel = Math.max(1, Math.floor(level));
@@ -409,4 +409,12 @@ export function separateCharacterPair(a, b, minDist = 1.65) {
   b.x += nx * push;
   b.z += nz * push;
   return true;
+}
+
+export function canRepairSquadVehicles(chargesRemaining = 100) {
+  return Math.max(0, Math.floor(Number(chargesRemaining) || 0)) === 0;
+}
+
+export function getMaxActiveVehicles(isDesktop = true) {
+  return isDesktop ? 4 : 2;
 }

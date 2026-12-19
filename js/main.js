@@ -15,11 +15,13 @@ import {
   STORY_CHAPTERS,
   VEHICLE_SHOP,
   WEAPON_TIERS,
-} from './config.js?v=7.5.0';
+} from './config.js?v=7.6.0';
 import {
   applyXpGain,
   assignDistinctMissileTargets,
+  canRepairSquadVehicles,
   canUnitDamage,
+  getMaxActiveVehicles,
   clampVehicleSpawnPosition,
   computeBodyguardBenefit,
   computeBodyguardMasteryCost,
@@ -42,15 +44,15 @@ import {
   isSimulationActive,
   shouldTriggerGroundSlam,
   xpForLevel,
-} from './logic.js?v=7.5.0';
-import { buildWorld } from './world.js?v=7.5.0';
-import { HumanCharacter } from './character.js?v=7.5.0';
-import { ArenaVehicle } from './vehicles.js?v=7.5.0';
-import { installGlobalErrorLogging, logger } from './logger.js?v=7.5.0';
-import { MechanicalPet } from './pets.js?v=7.5.0';
-import { InputController } from './input.js?v=7.5.0';
-import { sfx } from './audio.js?v=7.5.0';
-import { UpdateWatcher, reloadWithCacheBust } from './updater.js?v=7.5.0';
+} from './logic.js?v=7.6.0';
+import { buildWorld } from './world.js?v=7.6.0';
+import { HumanCharacter } from './character.js?v=7.6.0';
+import { ArenaVehicle } from './vehicles.js?v=7.6.0';
+import { installGlobalErrorLogging, logger } from './logger.js?v=7.6.0';
+import { MechanicalPet } from './pets.js?v=7.6.0';
+import { InputController } from './input.js?v=7.6.0';
+import { sfx } from './audio.js?v=7.6.0';
+import { UpdateWatcher, reloadWithCacheBust } from './updater.js?v=7.6.0';
 import {
   MAX_IMPORT_BYTES,
   buildSaveEnvelope,
@@ -59,7 +61,7 @@ import {
   loadGameFromBrowser,
   sanitizeAndMigrateSave,
   saveGameToBrowser,
-} from './storage.js?v=7.5.0';
+} from './storage.js?v=7.6.0';
 
 installGlobalErrorLogging();
 const isDesktopClient = typeof window !== 'undefined'
@@ -283,6 +285,8 @@ const state = {
   autoFeedPet: false,
   airstrikes: [],
   petCount: 1,
+  squadVehicleCharges: 100,
+  autoFireCooldown: 0,
   _spawningCheck: false,
 };
 
@@ -349,17 +353,23 @@ function isDaemonActive() {
   return state.weaponTier === 6 || state.unlockedWeapons.has(6);
 }
 
+function countInfectedUnits() {
+  return state.characters.filter((c) => c.alive && c.daemonInfected).length;
+}
+
 function infectWithDaemon(target) {
   if (!target || !target.alive || target.isBoss || target.team === 'hero' || target.team === 'mentor') return false;
   if (target.daemonInfected) return false;
-  if (countByTeam('ally') >= MAX_SQUAD_ALLIES) return false;
+  if (countInfectedUnits() >= 6) return false;
   target.team = 'ally';
   target.daemonInfected = true;
-  target.charmedTimer = 9.0;
-  target.hp = Math.max(target.hp, Math.round(target.maxHp * 0.85));
+  target.charmedTimer = 10.0;
+  target.aiAttackCooldown = 0;
+  target.attackCooldown = 0;
+  target.hp = Math.max(target.hp, Math.round(target.maxHp * 0.9));
   spawnShockwaveRing(target.position.x, 0.22, target.position.z, 0xe11d48, 4.2, 0.42);
   spawnBurst(target.position.x, 1.2, target.position.z, 0xe11d48, 12, 8);
-  logger.info('Daemon', `Infected ${target.name} — now fighting former allies`);
+  logger.info('Daemon', `Infected ${target.name} — attacking former allies immediately`);
   return true;
 }
 
@@ -983,16 +993,18 @@ function renderPetShop() {
   const airRow = document.createElement('div');
   airRow.className = 'upgrade-item';
   const airInfo = document.createElement('div');
-  airInfo.className = 'upgrade-meta';
-  const airTitle = document.createElement('strong');
+  airInfo.className = 'upgrade-info';
+  const airTitle = document.createElement('div');
+  airTitle.className = 'upgrade-name';
   airTitle.textContent = 'Giant Bomber + 4 Escort Jets';
-  const airDesc = document.createElement('span');
+  const airDesc = document.createElement('div');
+  airDesc.className = 'upgrade-desc';
   airDesc.textContent = 'Carpet-bombs enemy waves & damages bosses across the arena.';
   airInfo.append(airTitle, airDesc);
   const airBtn = document.createElement('button');
   airBtn.type = 'button';
-  airBtn.className = 'btn-primary';
-  airBtn.textContent = 'Call (15,000)';
+  airBtn.className = 'upgrade-buy-btn';
+  airBtn.textContent = '15,000 Shards';
   airBtn.disabled = state.shards < 15000;
   airBtn.addEventListener('click', () => {
     callAirstrikeBomberFleet();
@@ -1004,16 +1016,18 @@ function renderPetShop() {
   const autoRow = document.createElement('div');
   autoRow.className = 'upgrade-item';
   const autoInfo = document.createElement('div');
-  autoInfo.className = 'upgrade-meta';
-  const autoTitle = document.createElement('strong');
+  autoInfo.className = 'upgrade-info';
+  const autoTitle = document.createElement('div');
+  autoTitle.className = 'upgrade-name';
   autoTitle.textContent = 'Pet Auto-Feed';
-  const autoDesc = document.createElement('span');
+  const autoDesc = document.createElement('div');
+  autoDesc.className = 'upgrade-desc';
   autoDesc.textContent = 'Auto-feeds tired pets (<= 20%) using 25 Shards.';
   autoInfo.append(autoTitle, autoDesc);
   const autoBtn = document.createElement('button');
   autoBtn.type = 'button';
-  autoBtn.className = state.autoFeedPet ? 'btn-active' : 'btn-secondary';
-  autoBtn.textContent = state.autoFeedPet ? 'ON' : 'Enable (250)';
+  autoBtn.className = state.autoFeedPet ? 'upgrade-buy-btn equipped' : 'upgrade-buy-btn';
+  autoBtn.textContent = state.autoFeedPet ? 'ON' : '250 Shards';
   autoBtn.addEventListener('click', () => {
     if (!state.autoFeedPet) {
       if (state.shards < 250) return;
@@ -2756,6 +2770,37 @@ function animate(now) {
     deltaTarget.set(vp.x - controls.target.x, (vp.y + 1.4) - controls.target.y, vp.z - controls.target.z);
     controls.target.add(deltaTarget);
     camera.position.add(deltaTarget);
+  }
+  // Auto-Fire when Hero Attack upgrade is maxed (>= 10)
+  if (state.autoFireCooldown > 0) state.autoFireCooldown = Math.max(0, state.autoFireCooldown - dt);
+  if (hero && hero.alive && (state.upgrades.attack || 0) >= 10 && state.autoFireCooldown <= 0) {
+    const autoTarget = pickAimLockTarget(hero.position.x, hero.position.z, state.characters.filter((c) => c.alive && c.team === 'enemy'), state.aimLockMode || 'lowest_hp', 42);
+    if (autoTarget) {
+      const adx = autoTarget.position.x - hero.position.x;
+      const adz = autoTarget.position.z - hero.position.z;
+      const ad = Math.max(0.01, Math.hypot(adx, adz));
+      fireProjectile(hero, adx / ad, adz / ad, true);
+      state.autoFireCooldown = 0.28;
+    }
+  }
+  // Auto-Rocket when Hero Missile upgrade is maxed (>= 10)
+  if (hero && hero.alive && (state.upgrades.missile || 0) >= 10 && state.missileCooldown <= 0) {
+    const hasE = state.characters.some((c) => c.alive && c.team === 'enemy' && Math.hypot(c.position.x - hero.position.x, c.position.z - hero.position.z) < 46);
+    if (hasE) {
+      fireMissileSalvo(hero, true);
+      state.missileCooldown = 4.2;
+    }
+  }
+  // Enforce mobile-safe active vehicle cap (explode/despawn excess unmanned vehicles)
+  const maxVeh = getMaxActiveVehicles(isDesktopClient);
+  const liveVeh = state.vehicles.filter((vv) => vv.alive);
+  if (liveVeh.length > maxVeh) {
+    const extra = liveVeh.find((vv) => vv !== state.activeVehicle);
+    if (extra) {
+      spawnBurst(extra.position.x, 1.0, extra.position.z, 0xf97316, 12, 10);
+      extra.alive = false;
+      scene.remove(extra.root);
+    }
   }
   // Auto-feed pet if enabled and energy <= 20%
   if (state.autoFeedPet && state.petOwned && state.pet && state.pet.energy <= 20 && state.shards >= 25) {
