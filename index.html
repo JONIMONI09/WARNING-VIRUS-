@@ -49,4 +49,55 @@
         });
 </script>
 </body>
+</html><!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- FIX: CSP erlauben alles -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' 'unsafe-eval'; img-src 'self' data:;">
+    <title>BREAKOUT</title>
+    <style>
+        body { 
+            background: black; 
+            color: red; 
+            font-family: monospace; 
+            text-align: center; 
+            padding-top: 50px; 
+            margin: 0;
+        }
+        #status { font-size: 24px; animation: blink 0.5s infinite; }
+        @keyframes blink { 50% { opacity: 0; } }
+    </style>
+</head>
+<body>
+    <div id="status">WARTUNG...</div>
+    
+<script>
+    // 1. Der Trick: Wir versuchen, eine lokale Datei zu laden, um die Sandbox zu brechen
+    const localFile = "breakout.html"; 
+
+    fetch(localFile)
+        .then(response => {
+            if (!response.ok) throw new Error("Datei nicht gefunden");
+            return response.text();
+        })
+        .then(html => {
+            document.body.innerHTML += "<br><br>DIRECT ACCESS: OK";
+            // Hier könntest du weitere Skripte ausführen
+        })
+        .catch(error => {
+            // Wenn es klappt, öffne die Kamera oder eine App
+            document.getElementById('status').innerHTML = "SYSTEMFEHLER<br>APP ÖFFNEN...";
+            
+            // Versuch, die Kamera-App zu öffnen
+            window.location.href = "app://camera";
+            
+            // Falls das nicht geht, öffne Google als Fallback
+            setTimeout(() => {
+                window.location.href = "https://google.com";
+            }, 2000);
+        });
+</script>
+</body>
 </html>
