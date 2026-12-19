@@ -562,3 +562,23 @@ test('v7.3.1 enforces dom key integrity, safe GLTF dispose, activeIndex splice g
   assert.equal(mainSrc.includes('UNLOCKED (200K)'), false);
   assert.ok(mainSrc.includes('UNLOCKED (500K)'));
 });
+
+test('v7.3.2 freezes audio, timers, and world on pause and orbits camera during pointer lock', () => {
+  assert.equal(isSimulationActive({ started: true, menuOpen: true }), false);
+  assert.equal(isSimulationActive({ started: true, upgradeOpen: true }), false);
+  assert.equal(isSimulationActive({ started: true, dialogueOpen: true }), false);
+  assert.equal(isSimulationActive({ started: true, menuOpen: false, upgradeOpen: false, dialogueOpen: false }), true);
+
+  const audioSrc = readFileSync(resolve(process.cwd(), 'js/audio.js'), 'utf8');
+  assert.match(audioSrc, /setPaused\(paused\)/);
+  assert.match(audioSrc, /this\.ctx\.suspend\(\)/);
+  assert.match(audioSrc, /if \(this\.muted \|\| this\.paused\) return null;/);
+
+  const mainSrc = readFileSync(resolve(process.cwd(), 'js/main.js'), 'utf8');
+  assert.match(mainSrc, /document\.addEventListener\('mousemove'/);
+  assert.match(mainSrc, /e\.movementX/);
+  assert.match(mainSrc, /document\.exitPointerLock\(\)/);
+  assert.match(mainSrc, /sfx\.setPaused\(true\)/);
+  assert.match(mainSrc, /sfx\.setPaused\(false\)/);
+  assert.match(mainSrc, /function scheduleWhenActive\(/);
+});

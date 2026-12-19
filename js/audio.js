@@ -2,10 +2,21 @@ class SoundEngine {
   constructor() {
     this.ctx = null;
     this.muted = false;
+    this.paused = false;
+  }
+
+  setPaused(paused) {
+    this.paused = Boolean(paused);
+    if (!this.ctx) return;
+    if (this.paused && this.ctx.state === 'running') {
+      this.ctx.suspend().catch(() => {});
+    } else if (!this.paused && !this.muted && this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
   }
 
   _ensureContext() {
-    if (this.muted) return null;
+    if (this.muted || this.paused) return null;
     if (!this.ctx) {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return null;

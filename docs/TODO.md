@@ -112,3 +112,10 @@
 - [x] Dispose destroyed enemy projectile geometries/materials on Ground Slam and initialize `_spawningCheck: false` on `state`
 - [x] Update stale Demon Eye unlock banner from `(200K)` to `(500K)` to match `Daemon Soulreaper` cost
 - [x] Add automated regression tests for top-level TDZ checks, `dom.*`/HTML ID integrity, safe GLTF disposal, `activeIndex` splicing, and banner consistency
+
+## v7.3.2 — Pointer-Lock Camera Look & Full Pause Freeze
+- [x] Add `mousemove` spherical camera orbit handler using `e.movementX`/`e.movementY` when PC Pointer Lock is active
+- [x] Auto-call `document.exitPointerLock()` whenever simulation pauses (Menu, Upgrades, or Dialogue)
+- [x] Include `menuOpen` in `isSimulationActive()` so opening the Control/Settings drawer pauses everything
+- [x] Add `sfx.setPaused()` to suspend WebAudio `AudioContext` and block new or delayed sound effects while paused
+- [x] Freeze `world.update()` during gameplay pause and wrap respawn/spawn `setTimeout` callbacks in `scheduleWhenActive()`

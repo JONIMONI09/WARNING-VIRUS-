@@ -15,7 +15,7 @@ import {
   STORY_CHAPTERS,
   VEHICLE_SHOP,
   WEAPON_TIERS,
-} from './config.js?v=7.3.1';
+} from './config.js?v=7.3.2';
 import {
   applyXpGain,
   assignDistinctMissileTargets,
@@ -41,15 +41,15 @@ import {
   isSimulationActive,
   shouldTriggerGroundSlam,
   xpForLevel,
-} from './logic.js?v=7.3.1';
-import { buildWorld } from './world.js?v=7.3.1';
-import { HumanCharacter } from './character.js?v=7.3.1';
-import { ArenaVehicle } from './vehicles.js?v=7.3.1';
-import { installGlobalErrorLogging, logger } from './logger.js?v=7.3.1';
-import { MechanicalPet } from './pets.js?v=7.3.1';
-import { InputController } from './input.js?v=7.3.1';
-import { sfx } from './audio.js?v=7.3.1';
-import { UpdateWatcher, reloadWithCacheBust } from './updater.js?v=7.3.1';
+} from './logic.js?v=7.3.2';
+import { buildWorld } from './world.js?v=7.3.2';
+import { HumanCharacter } from './character.js?v=7.3.2';
+import { ArenaVehicle } from './vehicles.js?v=7.3.2';
+import { installGlobalErrorLogging, logger } from './logger.js?v=7.3.2';
+import { MechanicalPet } from './pets.js?v=7.3.2';
+import { InputController } from './input.js?v=7.3.2';
+import { sfx } from './audio.js?v=7.3.2';
+import { UpdateWatcher, reloadWithCacheBust } from './updater.js?v=7.3.2';
 import {
   MAX_IMPORT_BYTES,
   buildSaveEnvelope,
@@ -58,7 +58,7 @@ import {
   loadGameFromBrowser,
   sanitizeAndMigrateSave,
   saveGameToBrowser,
-} from './storage.js?v=7.3.1';
+} from './storage.js?v=7.3.2';
 
 installGlobalErrorLogging();
 const isDesktopClient = typeof window !== 'undefined'
@@ -278,11 +278,48 @@ const state = {
   _spawningCheck: false,
 };
 
+function isSimCurrentlyActive() {
+  return isSimulationActive({
+    started: state.started,
+    upgradeOpen: !dom.upgradeDrawer.classList.contains('hidden'),
+    dialogueOpen: !dom.dialogueCard.classList.contains('hidden'),
+    menuOpen: !dom.drawer.classList.contains('hidden'),
+  });
+}
+
+function scheduleWhenActive(fn, delayMs) {
+  const run = () => {
+    if (!isSimCurrentlyActive()) {
+      window.setTimeout(run, 250);
+      return;
+    }
+    fn();
+  };
+  window.setTimeout(run, delayMs);
+}
+
+const _pointerLockSpherical = new THREE.Spherical();
+const _pointerLockOffset = new THREE.Vector3();
+
 if (typeof document !== 'undefined' && isDesktopClient && dom.canvas) {
   dom.canvas.addEventListener('click', () => {
-    if (state.started && document.pointerLockElement !== dom.canvas && dom.upgradeDrawer.classList.contains('hidden') && dom.drawer.classList.contains('hidden') && dom.mainMenu.classList.contains('hidden')) {
+    if (isSimCurrentlyActive() && document.pointerLockElement !== dom.canvas && dom.mainMenu.classList.contains('hidden')) {
       try { dom.canvas.requestPointerLock(); } catch { /* ignore */ }
     }
+  });
+  document.addEventListener('mousemove', (e) => {
+    if (document.pointerLockElement !== dom.canvas || !isSimCurrentlyActive()) return;
+    _pointerLockOffset.copy(camera.position).sub(controls.target);
+    _pointerLockSpherical.setFromVector3(_pointerLockOffset);
+    _pointerLockSpherical.theta -= (e.movementX || 0) * 0.0028;
+    _pointerLockSpherical.phi = THREE.MathUtils.clamp(
+      _pointerLockSpherical.phi - (e.movementY || 0) * 0.0024,
+      0.18,
+      Math.PI * 0.485
+    );
+    _pointerLockOffset.setFromSpherical(_pointerLockSpherical);
+    camera.position.copy(controls.target).add(_pointerLockOffset);
+    controls.update();
   });
   document.addEventListener('pointerlockchange', () => {
     logger.debug('Input', document.pointerLockElement === dom.canvas ? 'Mouse pointer locked' : 'Mouse pointer released (Esc)');
@@ -1426,7 +1463,7 @@ function handleEnemyDefeated(enemy) {
     showEventBanner(`WAVE ${state.wave} START!`);
     spawnWaveEnemies(state.wave);
   } else {
-    window.setTimeout(() => {
+    scheduleWhenActive(() => {
       if (countByTeam('enemy') < Math.min(MAX_ENEMIES, computeWaveConfig(state.wave).enemyCount)) {
         spawnRogueBot().catch(() => {});
       }
@@ -2413,36 +2450,35 @@ function animate(now) {
   const hero = getHero();
   const stats = getHeroStats();
 
-  const simActive = isSimulationActive({
-    started: state.started,
-    upgradeOpen: !dom.upgradeDrawer.classList.contains('hidden'),
-    dialogueOpen: !dom.dialogueCard.classList.contains('hidden'),
-  });
+  const simActive = isSimCurrentlyActive();
 
   if (!simActive) {
     state.wasSimActive = false;
-    // Keep hero showcase alive in background WITHOUT running combat, AI shooting, or damage!
-    if (hero) {
+    sfx.setPaused(true);
+    if (typeof document !== 'undefined' && document.pointerLockElement === dom.canvas) {
+      try { document.exitPointerLock(); } catch { /* ignore */ }
+    }
+    // Only animate gentle showcase orbit on the initial start screen; freeze simulation completely when paused!
+    if (!state.started && hero) {
       hero.playAnimation(hero.spec.clips.idle, 0.15);
       hero.mixer.update(dt);
       hero._updateSharedVisuals(dt, elapsed, camera);
-      if (!state.started) {
-        const orbitAngle = elapsed * 0.28;
-        camera.position.set(
-          hero.position.x + Math.sin(orbitAngle) * 7.8,
-          hero.position.y + 3.2,
-          hero.position.z + Math.cos(orbitAngle) * 7.8
-        );
-        controls.target.set(hero.position.x, hero.position.y + 1.25, hero.position.z);
-      }
+      const orbitAngle = elapsed * 0.28;
+      camera.position.set(
+        hero.position.x + Math.sin(orbitAngle) * 7.8,
+        hero.position.y + 3.2,
+        hero.position.z + Math.cos(orbitAngle) * 7.8
+      );
+      controls.target.set(hero.position.x, hero.position.y + 1.25, hero.position.z);
+      world.update(dt, elapsed);
+      controls.update();
     }
-    world.update(dt, elapsed);
-    controls.update();
     renderer.render(scene, camera);
     return;
   }
 
-  // Grant fresh shield whenever resuming from pause!
+  // Resume audio and grant fresh shield whenever resuming from pause!
+  sfx.setPaused(false);
   if (!state.wasSimActive) {
     state.wasSimActive = true;
     grantSpawnShield(SPAWN_SHIELD_DURATION);
@@ -2977,7 +3013,7 @@ function animate(now) {
           const dead = damageHeroWithArmorAndShield(hero, s.damage, s.x, s.z);
           if (dead) {
             showEventBanner('HERO REBOOTING...');
-            window.setTimeout(() => {
+            scheduleWhenActive(() => {
               const safeRespawn = findSafeSpawnAwayFromEnemies(0, 0, world.colliders, state.characters.filter((c) => c.alive && c.team === 'enemy'));
               hero.resetPose(safeRespawn.x, safeRespawn.z);
               grantSpawnShield(SPAWN_SHIELD_DURATION);
@@ -3166,13 +3202,14 @@ function animate(now) {
             if (dead) handleEnemyDefeated(ch);
           } else if (ch === hero && dead) {
             showEventBanner('HERO REBOOTING...');
-            window.setTimeout(() => {
-              hero.resetPose(0, 0);
+            scheduleWhenActive(() => {
+              const safeRespawn = findSafeSpawnAwayFromEnemies(0, 0, world.colliders, state.characters.filter((c) => c.alive && c.team === 'enemy'));
+              hero.resetPose(safeRespawn.x, safeRespawn.z);
               grantSpawnShield(SPAWN_SHIELD_DURATION);
               updateHud();
             }, 1400);
           } else if (dead) {
-            window.setTimeout(() => ch.resetPose(ch.position.x + 2, ch.position.z + 2), 4000);
+            scheduleWhenActive(() => ch.resetPose(ch.position.x + 2, ch.position.z + 2), 4000);
           }
           break;
         }

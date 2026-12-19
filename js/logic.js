@@ -6,7 +6,7 @@ import {
   PLAYER_RADIUS,
   STAT_UPGRADES,
   WEAPON_TIERS,
-} from './config.js?v=7.3.1';
+} from './config.js?v=7.3.2';
 
 export function xpForLevel(level) {
   const safeLevel = Math.max(1, Math.floor(level));
@@ -121,8 +121,8 @@ export function isNewerVersionManifest(localManifest, remoteManifest) {
   );
 }
 
-export function isSimulationActive({ started = false, upgradeOpen = false, dialogueOpen = false } = {}) {
-  return Boolean(started) && !upgradeOpen && !dialogueOpen;
+export function isSimulationActive({ started = false, upgradeOpen = false, dialogueOpen = false, menuOpen = false } = {}) {
+  return Boolean(started) && !upgradeOpen && !dialogueOpen && !menuOpen;
 }
 
 export function shouldTriggerGroundSlam(peakHeight, threshold = 4.2) {
