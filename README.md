@@ -1,33 +1,60 @@
-# WARNING-VIRUS- — 3D Humans Sandbox
+# Solaris Arena — 3D Superhero Open-World Sandbox
 
-Interactive browser-based **3D sandbox** featuring real rigged and animated 3D human characters (`Soldier.glb` and `Xbot.glb`), completely self-hosted with zero external CDNs and a strict Content Security Policy (CSP).
+Interactive browser-based **3D superhero open-world game** featuring real rigged and animated 3D human characters (`Soldier.glb` and `Xbot.glb`), detailed multi-part bone-attached weapons, Ultra Attacks, squad combat, NPC dialogues, upgrade shop, mobile-first touch controls, and live GitHub CI update detection.
 
 Live Demo (GitHub Pages): https://jonimoni09.github.io/WARNING-VIRUS-/
 
-## Features
+## Key Features
 
-- **Real rigged 3D humans**: `Soldier` (`Idle`, `Walk`, `Run`, `TPose`) and `X-Bot` (`idle`, `walk`, `run`, `agree`, `headShake`, `sneak_pose`, `sad_pose`).
-- **Multiple characters at once**: A second autonomous 3D human starts active alongside the player; spawn up to 8 characters and take control of any of them at any time.
-- **Desktop & mobile controls**:
-  - **WASD / Arrow keys**: Camera-relative movement
-  - **Shift** / **Sprint button**: Run
-  - **Space** / **Jump button**: Jump with gravity
-  - **Touch joystick**: Responsive mobile steering
-  - **C**: Toggle follow camera vs. free orbit camera
-  - **Tab**: Switch control to the next 3D human
-  - **Mouse drag / pinch**: Orbit and zoom the camera
-- **Day / Night lighting presets** and cylinder/box collision detection against plaza pillars and benches.
-- **Strict CSP & self-hosted**: Three.js (`vendor/three/`) and all GLB models (`assets/models/`) are served locally from the repository. Zero inline scripts, zero inline styles, and zero `.innerHTML` XSS sinks.
+- **Real Rigged 3D Heroes & Villains**: `Vanguard` (`Soldier.glb`) and `Cyber-X` (`Xbot.glb`) with Mixamo bone-attached weapons (`mixamorig:RightHand`) and world-scale compensation.
+- **4 Upgradeable Weapon Tiers**:
+  1. `Pulse Blade` — Glowing energy sword
+  2. `Plasma Rifle` — Rapid-fire rifle with dual fins and scope
+  3. `Ion Cannon` — Heavy gauntlet blaster with energized coils
+  4. `Starbreaker Hammer` — Mythic solar warhammer with nova rings
+- **Superhero Combat & Movement**:
+  - **Double Jump & Sky Jump Pads** + **Superhero Ground Slam** when landing from high altitude
+  - **Primary Attack** (`J` / `F` / double-click / `Attack` button) with smart forward targeting
+  - **Ultra Nova Blast** (`U` / `Ultra` button) dealing massive AoE shockwave damage
+  - **Flowing Superhero Cape**, neon team halo rings, hit flashes, screen shake, and WebAudio SFX
+- **144 × 144 m Open-World Arena**: Cyber towers, neon pillars, grand north portal gate, jump pads, collectible spinning Energy Crystals, **Day / Sunset / Night** lighting, and mobile-optimized **Fog & Render Distance** presets (`Mobile Fast`, `Balanced`, `Ultra`).
+- **Squads, Enemies & NPC Dialogues**: Recruit up to 5 autonomous allied heroes, fight patrolling Rogue Bots, switch control to any squad member (`Tab`), and talk to **Commander Nova** or allies (`E` / `Talk` button) for quests and combat tips.
+- **Live CI / Software Update Watcher**: Polls `version.json` and public GitHub Actions status on `main`; displays a **Reload** toast whenever a newer green CI build is live.
+- **Strict CSP & Zero External CDNs**: Self-hosted Three.js modules (`vendor/three/`) and GLB assets (`assets/models/`). Zero inline scripts, zero inline styles, zero `.innerHTML` XSS sinks.
+
+## Controls
+
+| Action | Desktop | Mobile |
+| --- | --- | --- |
+| Move | `WASD` / Arrow keys | Virtual Joystick |
+| Sprint | `Shift` | `Sprint` button |
+| Jump / Double Jump | `Space` | `Jump` button |
+| Attack | `J` / `F` / Double-Click | `Attack` button |
+| Ultra Nova Blast | `U` | `Ultra` button |
+| Talk to NPC | `E` | `Talk (E)` button |
+| Switch Camera Mode | `C` | `Menu → Camera` |
+| Switch Squad Hero | `Tab` | `Menu → Next Human` |
+
+## Automated Testing
+
+Run the pure game-logic unit test suite with Node.js:
+
+```bash
+node --test tests/game-logic.test.mjs
+```
 
 ## Project Structure
 
-- `index.html` — HTML5 shell with strict CSP meta policy
-- `css/styles.css` — Mobile-first stylesheet with Z-index layer separation (`Canvas: 1`, `HUD: 100`, `Buttons: 101`) and safe-area insets
-- `js/config.js` — Character definitions, GLB paths, animation mappings, and physics constants
-- `js/world.js` — Arena geometry, lighting, shadows (`PCFShadowMap`), and colliders
-- `js/character.js` — GLB loader, `AnimationMixer` cross-fading, jump physics, and autonomous NPC wandering
-- `js/input.js` — Unified keyboard and mobile touch joystick controller
-- `js/main.js` — Main render loop, UI controls, character switching, and NPC spawning
-- `assets/models/` — `Soldier.glb`, `Xbot.glb` (from the Three.js examples / Mixamo)
-- `vendor/three/` — Self-hosted Three.js ES modules
+- `index.html` — Strict-CSP HTML5 shell with Main Menu, Hero HUD, drawers, dialogue card, and update toast
+- `css/styles.css` — Mobile-first neon superhero UI with Z-index isolation (`Canvas: 1`, `HUD: 100`, `Buttons: 101`)
+- `js/config.js` — World bounds, graphics presets, weapon tiers, upgrades, characters, and dialogues
+- `js/logic.js` — Pure unit-testable XP, stats, collision, and CI update logic
+- `js/weapons.js` — Detailed procedural 3D weapon builders and superhero cape
+- `js/world.js` — Open-world arena, towers, jump pads, crystals, fog, and lighting presets
+- `js/character.js` — GLB loader, scale-compensated weapon attachment, physics, and team AI
+- `js/audio.js` — Procedural WebAudio synthesizer for combat/UI SFX
+- `js/updater.js` — Public `version.json` and GitHub Actions CI green status checker
+- `js/main.js` — Render loop, projectiles, Ultra shockwaves, quest loop, and UI controller
+- `tests/game-logic.test.mjs` — Automated Node.js unit tests
+- `version.json` — Build metadata used by the update watcher
 - `legacy/shortcut-builder.html` — Archived previous version of the site

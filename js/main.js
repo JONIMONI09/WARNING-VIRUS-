@@ -1,38 +1,92 @@
 import * as THREE from '../vendor/three/three.module.js';
 import { OrbitControls } from '../vendor/three/OrbitControls.js';
-import { CHARACTER_CATALOG } from './config.js';
+import {
+  CHARACTER_CATALOG,
+  DIALOGUE_LINES,
+  GRAPHICS_PRESETS,
+  MAX_ENEMIES,
+  MAX_SQUAD_ALLIES,
+  STAT_UPGRADES,
+  WEAPON_TIERS,
+} from './config.js';
+import {
+  applyXpGain,
+  computeHeroStats,
+  getUpgradeCost,
+  xpForLevel,
+} from './logic.js';
 import { buildWorld } from './world.js';
 import { HumanCharacter } from './character.js';
 import { InputController } from './input.js';
+import { sfx } from './audio.js';
+import { UpdateWatcher } from './updater.js';
 
 const dom = {
   canvas: document.getElementById('scene-canvas'),
+  mainMenu: document.getElementById('main-menu'),
+  menuCiBadge: document.getElementById('menu-ci-badge'),
+  menuPickSoldier: document.getElementById('menu-pick-soldier'),
+  menuPickXbot: document.getElementById('menu-pick-xbot'),
+  btnPlayGame: document.getElementById('btn-play-game'),
+  btnMenuUpgrades: document.getElementById('btn-menu-upgrades'),
+  btnMenuSquad: document.getElementById('btn-menu-squad'),
+  btnMenuGraphics: document.getElementById('btn-menu-graphics'),
   loadingOverlay: document.getElementById('loading-overlay'),
   loadingTitle: document.getElementById('loading-title'),
   loadingDetail: document.getElementById('loading-detail'),
+  updateToast: document.getElementById('update-toast'),
+  updateToastText: document.getElementById('update-toast-text'),
+  btnUpdateReload: document.getElementById('btn-update-reload'),
+  btnUpdateDismiss: document.getElementById('btn-update-dismiss'),
+  eventBanner: document.getElementById('event-banner'),
   errorBanner: document.getElementById('error-banner'),
   errorText: document.getElementById('error-text'),
   errorClose: document.getElementById('btn-error-close'),
+  hudLevel: document.getElementById('hud-level'),
+  hudShards: document.getElementById('hud-shards'),
+  hudQuest: document.getElementById('hud-quest'),
   activeCharLabel: document.getElementById('active-char-label'),
-  statsReadout: document.getElementById('stats-readout'),
-  btnMenu: document.getElementById('btn-toggle-menu'),
+  barHp: document.getElementById('bar-hp'),
+  barXp: document.getElementById('bar-xp'),
+  barUltra: document.getElementById('bar-ultra'),
+  btnOpenUpgrades: document.getElementById('btn-open-upgrades'),
+  btnCloseUpgrades: document.getElementById('btn-close-upgrades'),
+  btnToggleMenu: document.getElementById('btn-toggle-menu'),
   drawer: document.getElementById('control-drawer'),
+  upgradeDrawer: document.getElementById('upgrade-drawer'),
+  weaponList: document.getElementById('weapon-list'),
+  statUpgradeList: document.getElementById('stat-upgrade-list'),
   btnSoldier: document.getElementById('btn-char-soldier'),
   btnXbot: document.getElementById('btn-char-xbot'),
+  btnSpawnAlly: document.getElementById('btn-spawn-ally'),
+  btnSpawnEnemy: document.getElementById('btn-spawn-enemy'),
+  btnSwitchNpc: document.getElementById('btn-switch-npc'),
+  squadStatus: document.getElementById('squad-status'),
   emoteButtons: document.getElementById('emote-buttons'),
   btnCameraMode: document.getElementById('btn-camera-mode'),
   btnLighting: document.getElementById('btn-lighting'),
-  btnSpawnNpc: document.getElementById('btn-spawn-npc'),
-  btnSwitchNpc: document.getElementById('btn-switch-npc'),
+  btnGraphics: document.getElementById('btn-graphics'),
+  btnMute: document.getElementById('btn-mute'),
+  btnOpenMainMenu: document.getElementById('btn-open-main-menu'),
   btnReset: document.getElementById('btn-reset'),
+  ciStatusText: document.getElementById('ci-status-text'),
+  dialogueCard: document.getElementById('dialogue-card'),
+  dialogueSpeaker: document.getElementById('dialogue-speaker'),
+  dialogueText: document.getElementById('dialogue-text'),
+  dialogueTip: document.getElementById('dialogue-tip'),
+  btnDialogueNext: document.getElementById('btn-dialogue-next'),
+  btnDialogueClose: document.getElementById('btn-dialogue-close'),
   joystickBase: document.getElementById('joystick-base'),
   joystickStick: document.getElementById('joystick-stick'),
   btnSprint: document.getElementById('btn-action-sprint'),
   btnJump: document.getElementById('btn-action-jump'),
+  btnAttack: document.getElementById('btn-action-attack'),
+  btnUltra: document.getElementById('btn-action-ultra'),
+  btnTalk: document.getElementById('btn-action-talk'),
 };
 
-function showError(message) {
-  dom.errorText.textContent = message;
+function showError(msg) {
+  dom.errorText.textContent = msg;
   dom.errorBanner.classList.remove('hidden');
 }
 
@@ -40,47 +94,77 @@ function hideError() {
   dom.errorBanner.classList.add('hidden');
 }
 
-// Renderer
+let eventBannerTimer = null;
+function showEventBanner(text) {
+  dom.eventBanner.textContent = text;
+  dom.eventBanner.classList.remove('hidden');
+  if (eventBannerTimer) window.clearTimeout(eventBannerTimer);
+  eventBannerTimer = window.setTimeout(() => {
+    dom.eventBanner.classList.add('hidden');
+  }, 2200);
+}
+
+// Renderer & scene
 const renderer = new THREE.WebGLRenderer({
   canvas: dom.canvas,
   antialias: true,
   powerPreference: 'high-performance',
 });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
+renderer.toneMappingExposure = 1.08;
 
 const scene = new THREE.Scene();
-
 const camera = new THREE.PerspectiveCamera(
-  52,
+  55,
   window.innerWidth / window.innerHeight,
   0.1,
-  140
+  135
 );
-camera.position.set(0, 4.2, 7.6);
+camera.position.set(0, 5.2, 10.5);
 
 const controls = new OrbitControls(camera, dom.canvas);
 controls.enableDamping = true;
 controls.dampingFactor = 0.08;
-controls.minDistance = 2.4;
-controls.maxDistance = 22;
+controls.minDistance = 3.0;
+controls.maxDistance = 28;
 controls.maxPolarAngle = Math.PI * 0.485;
-controls.target.set(0, 1.25, 0);
+controls.target.set(0, 1.4, 0);
 
-const world = buildWorld(scene);
+const world = buildWorld(scene, camera, renderer);
 
-// Application state
+// Game state
 const state = {
   characters: [],
   activeIndex: 0,
   followCamera: true,
-  lightingMode: 'day',
+  started: false,
+  selectedHeroKey: 'soldier',
+  level: 1,
+  xp: 0,
+  shards: 60,
+  ultraEnergy: 45,
+  weaponTier: 1,
+  unlockedWeapons: new Set([1]),
+  upgrades: { attack: 0, jump: 0, speed: 0, vitality: 0 },
+  botsDefeated: 0,
+  crystalsCollected: 0,
+  questStage: 0,
   npcCounter: 0,
+  screenShake: 0,
   lastTargetPos: new THREE.Vector3(),
+  dialoguePool: null,
+  dialogueIndex: 0,
+  nearbyTalkTarget: null,
+  projectiles: [],
+  effects: [],
+  lightingCycle: ['day', 'sunset', 'night'],
+  lightingIdx: 0,
+  graphicsCycle: ['low', 'balanced', 'high'],
+  graphicsIdx: 1,
 };
 
 const camForward = new THREE.Vector3();
@@ -89,8 +173,220 @@ const worldUp = new THREE.Vector3(0, 1, 0);
 const desiredTarget = new THREE.Vector3();
 const deltaTarget = new THREE.Vector3();
 
-function getActiveCharacter() {
+function getHero() {
   return state.characters[state.activeIndex] || null;
+}
+
+function getHeroStats() {
+  return computeHeroStats(state.level, state.upgrades, state.weaponTier);
+}
+
+function countByTeam(team) {
+  return state.characters.filter((c) => c.alive && c.team === team).length;
+}
+
+function spawnBurst(x, y, z, colorHex, count = 14, speed = 10) {
+  const geo = new THREE.OctahedronGeometry(0.18, 0);
+  const mat = new THREE.MeshBasicMaterial({ color: colorHex });
+  for (let i = 0; i < count; i++) {
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(x, y, z);
+    const angle = Math.random() * Math.PI * 2;
+    const elev = (Math.random() - 0.15) * 1.1;
+    const spd = speed * (0.4 + Math.random() * 0.7);
+    scene.add(mesh);
+    state.effects.push({
+      type: 'spark',
+      mesh,
+      vx: Math.cos(angle) * spd,
+      vy: Math.max(1.2, elev * spd),
+      vz: Math.sin(angle) * spd,
+      life: 0.45 + Math.random() * 0.28,
+      maxLife: 0.7,
+    });
+  }
+}
+
+function spawnShockwaveRing(x, y, z, colorHex, maxScale = 12, duration = 0.48) {
+  const mesh = new THREE.Mesh(
+    new THREE.RingGeometry(0.6, 1.05, 48),
+    new THREE.MeshBasicMaterial({
+      color: colorHex,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.92,
+    })
+  );
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.set(x, y, z);
+  scene.add(mesh);
+  state.effects.push({
+    type: 'ring',
+    mesh,
+    maxScale,
+    life: duration,
+    maxLife: duration,
+  });
+}
+
+function fireProjectile(shooter, dirX, dirZ, isHeroShot = false) {
+  const stats = getHeroStats();
+  const isEnemy = shooter.team === 'enemy';
+  const color = isEnemy ? 0xf43f5e : isHeroShot ? stats.weapon.color : 0x22c55e;
+  const speed = isEnemy ? 22 : isHeroShot ? stats.weapon.projectileSpeed : 28;
+  const damage = isEnemy ? 10 : isHeroShot ? stats.damage : 16;
+  const radius = isHeroShot && stats.weapon.tier >= 3 ? 0.34 : 0.22;
+
+  const mesh = new THREE.Mesh(
+    new THREE.SphereGeometry(radius, 12, 12),
+    new THREE.MeshBasicMaterial({ color })
+  );
+  mesh.position.set(
+    shooter.position.x + dirX * 0.95,
+    shooter.position.y + 1.28,
+    shooter.position.z + dirZ * 0.95
+  );
+  scene.add(mesh);
+
+  state.projectiles.push({
+    mesh,
+    team: shooter.team,
+    fromHero: isHeroShot,
+    vx: dirX * speed,
+    vz: dirZ * speed,
+    damage,
+    color,
+    life: 1.5,
+  });
+
+  if (isHeroShot) {
+    shooter.triggerAttackRecoil();
+    sfx.playAttack(stats.weapon.tier);
+  }
+}
+
+function grantXpAndShards(xpAmount, shardAmount) {
+  state.shards += shardAmount;
+  const res = applyXpGain(state.level, state.xp, xpAmount);
+  state.level = res.level;
+  state.xp = res.xp;
+
+  if (res.leveledUp > 0) {
+    const hero = getHero();
+    const stats = getHeroStats();
+    if (hero) {
+      hero.setMaxHp(stats.maxHp, true);
+      spawnShockwaveRing(hero.position.x, 0.12, hero.position.z, 0xfbbf24, 10, 0.65);
+      spawnBurst(hero.position.x, 1.5, hero.position.z, 0xfbbf24, 22, 12);
+    }
+    sfx.playLevelUp();
+    showEventBanner(`LEVEL ${state.level}! FULL HEAL + POWER UP`);
+  }
+  updateHud();
+}
+
+function updateQuestDisplay() {
+  if (state.questStage === 0) {
+    dom.hudQuest.textContent = `Defeat Bots (${Math.min(3, state.botsDefeated)}/3)`;
+    if (state.botsDefeated >= 3) {
+      state.questStage = 1;
+      grantXpAndShards(90, 80);
+      showEventBanner('QUEST CLEAR! +80 Shards');
+    }
+  } else if (state.questStage === 1) {
+    dom.hudQuest.textContent = `Collect Crystals (${Math.min(5, state.crystalsCollected)}/5)`;
+    if (state.crystalsCollected >= 5) {
+      state.questStage = 2;
+      grantXpAndShards(120, 120);
+      showEventBanner('CRYSTAL MASTER! +120 Shards');
+    }
+  } else if (state.questStage === 2) {
+    dom.hudQuest.textContent = `Reach Hero Level 3 (Lv.${state.level})`;
+    if (state.level >= 3) {
+      state.questStage = 3;
+      grantXpAndShards(150, 150);
+      showEventBanner('SUPERHERO ASCENDED! +150 Shards');
+    }
+  } else {
+    dom.hudQuest.textContent = `Open-World Hero · ${state.botsDefeated} KOs`;
+  }
+}
+
+function triggerHeroAttack() {
+  const hero = getHero();
+  if (!hero || !hero.alive || hero.attackCooldown > 0) return;
+  const stats = getHeroStats();
+  hero.attackCooldown = stats.cooldown;
+
+  // Smart aim toward nearest enemy inside generous forward arc
+  let dirX = Math.sin(hero.yaw);
+  let dirZ = Math.cos(hero.yaw);
+  let bestDist = 30;
+  for (const ch of state.characters) {
+    if (!ch.alive || ch.team !== 'enemy') continue;
+    const dx = ch.position.x - hero.position.x;
+    const dz = ch.position.z - hero.position.z;
+    const d = Math.hypot(dx, dz);
+    if (d < bestDist) {
+      bestDist = d;
+      dirX = dx / d;
+      dirZ = dz / d;
+      hero.yaw = Math.atan2(dirX, dirZ);
+      hero.root.rotation.y = hero.yaw;
+    }
+  }
+
+  fireProjectile(hero, dirX, dirZ, true);
+  state.ultraEnergy = Math.min(100, state.ultraEnergy + 4);
+}
+
+function triggerUltraAttack() {
+  const hero = getHero();
+  if (!hero || !hero.alive || state.ultraEnergy < 100) return;
+  state.ultraEnergy = 0;
+
+  const stats = getHeroStats();
+  const radius = 15.5;
+  state.screenShake = 0.65;
+  sfx.playUltra();
+  showEventBanner('ULTRA NOVA BLAST!');
+
+  spawnShockwaveRing(hero.position.x, 0.25, hero.position.z, 0xec4899, radius * 1.15, 0.62);
+  spawnShockwaveRing(hero.position.x, 0.55, hero.position.z, 0x38bdf8, radius * 0.9, 0.5);
+  spawnBurst(hero.position.x, 1.4, hero.position.z, 0xfbbf24, 34, 18);
+
+  for (const ch of state.characters) {
+    if (!ch.alive || ch.team !== 'enemy') continue;
+    const dist = Math.hypot(
+      ch.position.x - hero.position.x,
+      ch.position.z - hero.position.z
+    );
+    if (dist <= radius) {
+      const defeated = ch.takeDamage(stats.ultraDamage, hero.position.x, hero.position.z);
+      spawnBurst(ch.position.x, 1.3, ch.position.z, 0xf43f5e, 14, 11);
+      if (defeated) {
+        handleEnemyDefeated(ch);
+      }
+    }
+  }
+  updateHud();
+}
+
+function handleEnemyDefeated(enemy) {
+  state.botsDefeated += 1;
+  state.ultraEnergy = Math.min(100, state.ultraEnergy + 22);
+  spawnBurst(enemy.position.x, 1.2, enemy.position.z, 0xfbbf24, 24, 14);
+  spawnShockwaveRing(enemy.position.x, 0.14, enemy.position.z, 0xf43f5e, 6, 0.4);
+  grantXpAndShards(55, 35);
+  updateQuestDisplay();
+
+  // Respawn rogue bot on outer perimeter after short delay
+  window.setTimeout(() => {
+    const angle = Math.random() * Math.PI * 2;
+    const dist = 28 + Math.random() * 24;
+    enemy.resetPose(Math.cos(angle) * dist, Math.sin(angle) * dist);
+    updateHud();
+  }, 4500);
 }
 
 function renderEmoteButtons(spec) {
@@ -100,34 +396,165 @@ function renderEmoteButtons(spec) {
     btn.type = 'button';
     btn.className = 'chip-btn';
     btn.textContent = emote.label;
-    btn.dataset.emote = emote.key;
     btn.addEventListener('click', () => {
-      const ch = getActiveCharacter();
-      if (!ch) return;
-      ch.triggerEmote(emote.key);
-      updateHudLabels();
+      const hero = getHero();
+      if (!hero) return;
+      hero.triggerEmote(emote.key);
     });
     dom.emoteButtons.appendChild(btn);
   }
 }
 
-function updateCharacterButtons() {
-  const ch = getActiveCharacter();
-  const isSoldier = ch && ch.spec.id === 'soldier';
-  dom.btnSoldier.classList.toggle('active', Boolean(isSoldier));
-  dom.btnXbot.classList.toggle('active', Boolean(ch && !isSoldier));
+function renderUpgradeShop() {
+  dom.weaponList.textContent = '';
+  for (const w of WEAPON_TIERS) {
+    const row = document.createElement('div');
+    row.className = 'upgrade-item';
+
+    const info = document.createElement('div');
+    info.className = 'upgrade-info';
+    const name = document.createElement('div');
+    name.className = 'upgrade-name';
+    name.textContent = `Lv.${w.tier} ${w.name}`;
+    const desc = document.createElement('div');
+    desc.className = 'upgrade-desc';
+    desc.textContent = `${w.description} (DMG ${w.damage})`;
+    info.append(name, desc);
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'upgrade-buy-btn';
+
+    const owned = state.unlockedWeapons.has(w.tier);
+    const equipped = state.weaponTier === w.tier;
+    if (equipped) {
+      btn.textContent = 'Equipped';
+      btn.classList.add('equipped');
+      btn.disabled = true;
+    } else if (owned) {
+      btn.textContent = 'Equip';
+      btn.addEventListener('click', () => {
+        state.weaponTier = w.tier;
+        const hero = getHero();
+        if (hero) hero.equipWeapon(w.id);
+        sfx.playUpgrade();
+        renderUpgradeShop();
+        updateHud();
+      });
+    } else {
+      btn.textContent = `${w.cost} Shards`;
+      btn.disabled = state.shards < w.cost;
+      btn.addEventListener('click', () => {
+        if (state.shards < w.cost) return;
+        state.shards -= w.cost;
+        state.unlockedWeapons.add(w.tier);
+        state.weaponTier = w.tier;
+        const hero = getHero();
+        if (hero) {
+          hero.equipWeapon(w.id);
+          spawnShockwaveRing(hero.position.x, 0.2, hero.position.z, w.color, 8, 0.55);
+        }
+        sfx.playUpgrade();
+        showEventBanner(`UNLOCKED ${w.name.toUpperCase()}!`);
+        renderUpgradeShop();
+        updateHud();
+      });
+    }
+
+    row.append(info, btn);
+    dom.weaponList.appendChild(row);
+  }
+
+  dom.statUpgradeList.textContent = '';
+  for (const def of STAT_UPGRADES) {
+    const cur = state.upgrades[def.id] || 0;
+    const cost = getUpgradeCost(def.id, cur);
+
+    const row = document.createElement('div');
+    row.className = 'upgrade-item';
+    const info = document.createElement('div');
+    info.className = 'upgrade-info';
+    const name = document.createElement('div');
+    name.className = 'upgrade-name';
+    name.textContent = `${def.name} (${cur}/${def.maxLevel})`;
+    const desc = document.createElement('div');
+    desc.className = 'upgrade-desc';
+    desc.textContent = def.bonusText;
+    info.append(name, desc);
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'upgrade-buy-btn';
+    if (cost === null) {
+      btn.textContent = 'MAX';
+      btn.disabled = true;
+    } else {
+      btn.textContent = `${cost} Shards`;
+      btn.disabled = state.shards < cost;
+      btn.addEventListener('click', () => {
+        if (state.shards < cost) return;
+        state.shards -= cost;
+        state.upgrades[def.id] = cur + 1;
+        const hero = getHero();
+        const stats = getHeroStats();
+        if (hero && def.id === 'vitality') {
+          hero.setMaxHp(stats.maxHp, true);
+        }
+        sfx.playUpgrade();
+        renderUpgradeShop();
+        updateHud();
+      });
+    }
+
+    row.append(info, btn);
+    dom.statUpgradeList.appendChild(row);
+  }
 }
 
-function updateHudLabels() {
-  const ch = getActiveCharacter();
-  if (!ch) {
-    dom.activeCharLabel.textContent = 'No character';
-    dom.statsReadout.textContent = '0.0 m/s';
-    return;
-  }
-  const clipLabel = ch.currentActionName || ch.spec.clips.idle;
-  dom.activeCharLabel.textContent = `${ch.name} · ${clipLabel} (${state.characters.length})`;
-  dom.statsReadout.textContent = `${ch.speed.toFixed(1)} m/s`;
+function updateHud() {
+  const hero = getHero();
+  const stats = getHeroStats();
+  const nextXp = xpForLevel(state.level);
+
+  dom.hudLevel.textContent = String(state.level);
+  dom.hudShards.textContent = `${state.shards} Shards`;
+  dom.activeCharLabel.textContent = hero
+    ? `${hero.name} · ${stats.weapon.name}`
+    : 'No Hero';
+
+  const hpPct = hero ? Math.max(0, Math.min(100, (hero.hp / hero.maxHp) * 100)) : 0;
+  const xpPct = Math.max(0, Math.min(100, (state.xp / nextXp) * 100));
+  const ultraPct = Math.max(0, Math.min(100, state.ultraEnergy));
+
+  dom.barHp.style.width = `${hpPct.toFixed(1)}%`;
+  dom.barXp.style.width = `${xpPct.toFixed(1)}%`;
+  dom.barUltra.style.width = `${ultraPct.toFixed(1)}%`;
+
+  const ultraReady = ultraPct >= 100;
+  dom.btnUltra.disabled = !ultraReady;
+  dom.btnUltra.textContent = ultraReady ? 'ULTRA READY!' : `Ultra ${Math.floor(ultraPct)}%`;
+
+  dom.squadStatus.textContent = `Squad: ${countByTeam('ally')} Allies · Enemies: ${countByTeam('enemy')} Bots`;
+  dom.btnSoldier.classList.toggle('active', Boolean(hero && hero.spec.id === 'soldier'));
+  dom.btnXbot.classList.toggle('active', Boolean(hero && hero.spec.id === 'xbot'));
+  updateQuestDisplay();
+}
+
+function openDialogue(target) {
+  const pool =
+    target.team === 'mentor' ? DIALOGUE_LINES.mentor : DIALOGUE_LINES.ally;
+  state.dialoguePool = pool;
+  state.dialogueIndex = 0;
+  renderDialogue();
+  dom.dialogueCard.classList.remove('hidden');
+}
+
+function renderDialogue() {
+  if (!state.dialoguePool || state.dialoguePool.length === 0) return;
+  const entry = state.dialoguePool[state.dialogueIndex % state.dialoguePool.length];
+  dom.dialogueSpeaker.textContent = entry.speaker;
+  dom.dialogueText.textContent = entry.text;
+  dom.dialogueTip.textContent = entry.tip;
 }
 
 function toggleCameraMode() {
@@ -138,148 +565,242 @@ function toggleCameraMode() {
   dom.btnCameraMode.classList.toggle('active', state.followCamera);
 }
 
-function cycleActiveCharacter() {
-  if (state.characters.length <= 1) return;
-  const prev = getActiveCharacter();
-  if (prev) prev.isNpc = true;
-
-  state.activeIndex = (state.activeIndex + 1) % state.characters.length;
-  const next = getActiveCharacter();
-  next.isNpc = false;
-  next.forcedEmote = null;
-  state.lastTargetPos.copy(next.position);
-
-  renderEmoteButtons(next.spec);
-  updateCharacterButtons();
-  updateHudLabels();
+function cycleGraphics() {
+  state.graphicsIdx = (state.graphicsIdx + 1) % state.graphicsCycle.length;
+  const key = state.graphicsCycle[state.graphicsIdx];
+  world.setGraphicsPreset(key);
+  const label = `Graphics: ${GRAPHICS_PRESETS[key].label}`;
+  dom.btnGraphics.textContent = label;
+  dom.btnMenuGraphics.textContent = label;
 }
 
-async function replaceActiveModel(specKey) {
-  const current = getActiveCharacter();
+function cycleLighting() {
+  state.lightingIdx = (state.lightingIdx + 1) % state.lightingCycle.length;
+  const mode = state.lightingCycle[state.lightingIdx];
+  world.setLightingMode(mode);
+  const pretty = mode.charAt(0).toUpperCase() + mode.slice(1);
+  dom.btnLighting.textContent = `Sky: ${pretty}`;
+}
+
+function cycleActiveHero() {
+  const controllable = [];
+  for (let i = 0; i < state.characters.length; i++) {
+    const ch = state.characters[i];
+    if (ch.alive && (ch.team === 'hero' || ch.team === 'ally')) {
+      controllable.push(i);
+    }
+  }
+  if (controllable.length <= 1) return;
+
+  const currentPos = controllable.indexOf(state.activeIndex);
+  const nextIdx = controllable[(currentPos + 1) % controllable.length];
+  const prev = getHero();
+  if (prev) {
+    prev.isPlayer = false;
+    prev.team = 'ally';
+  }
+  state.activeIndex = nextIdx;
+  const next = getHero();
+  next.isPlayer = true;
+  next.team = 'hero';
+  next.equipWeapon(getHeroStats().weapon.id);
+  state.lastTargetPos.copy(next.position);
+  renderEmoteButtons(next.spec);
+  updateHud();
+}
+
+async function replaceHeroModel(specKey) {
+  const current = getHero();
   const x = current ? current.position.x : 0;
   const z = current ? current.position.z : 0;
   const yaw = current ? current.yaw : 0;
+  const stats = getHeroStats();
 
-  dom.loadingTitle.textContent = `Switching to ${CHARACTER_CATALOG[specKey].label}...`;
-  dom.loadingDetail.textContent = 'Loading rigged 3D model';
+  dom.loadingTitle.textContent = `Loading ${CHARACTER_CATALOG[specKey].label}...`;
   dom.loadingOverlay.classList.remove('hidden');
-
   try {
-    const nextChar = await HumanCharacter.create(specKey, {
+    const nextHero = await HumanCharacter.create(specKey, {
       name: CHARACTER_CATALOG[specKey].label,
+      team: 'hero',
+      isPlayer: true,
+      maxHp: stats.maxHp,
+      weaponId: stats.weapon.id,
       x,
       z,
       yaw,
-      isNpc: false,
     });
-    scene.add(nextChar.root);
-
+    scene.add(nextHero.root);
     if (current) {
       scene.remove(current.root);
       current.dispose();
-      state.characters[state.activeIndex] = nextChar;
+      state.characters[state.activeIndex] = nextHero;
     } else {
-      state.characters.push(nextChar);
+      state.characters.push(nextHero);
       state.activeIndex = state.characters.length - 1;
     }
-
-    state.lastTargetPos.copy(nextChar.position);
-    renderEmoteButtons(nextChar.spec);
-    updateCharacterButtons();
-    updateHudLabels();
+    state.lastTargetPos.copy(nextHero.position);
+    renderEmoteButtons(nextHero.spec);
+    updateHud();
     hideError();
   } catch (err) {
-    showError(`Failed to load model: ${err.message}`);
+    showError(`Failed to switch hero: ${err.message}`);
   } finally {
     dom.loadingOverlay.classList.add('hidden');
   }
 }
 
-async function spawnNpc() {
-  if (state.characters.length >= 8) {
-    showError('Maximum of 8 simultaneous 3D humans reached for smooth performance.');
+async function spawnSquadAlly() {
+  if (countByTeam('ally') >= MAX_SQUAD_ALLIES) {
+    showError(`Maximum squad size reached (${MAX_SQUAD_ALLIES} allies).`);
     return;
   }
-
-  const specKey = state.npcCounter % 2 === 0 ? 'xbot' : 'soldier';
+  const hero = getHero();
+  const key = state.npcCounter % 2 === 0 ? 'xbot' : 'soldier';
   state.npcCounter += 1;
-  const angle = Math.random() * Math.PI * 2;
-  const radius = 3.5 + Math.random() * 5.5;
-  const x = Math.cos(angle) * radius;
-  const z = Math.sin(angle) * radius;
+  const x = (hero ? hero.position.x : 0) + (Math.random() - 0.5) * 6;
+  const z = (hero ? hero.position.z : 0) + (Math.random() - 0.5) * 6;
 
-  dom.btnSpawnNpc.disabled = true;
-  try {
-    const npc = await HumanCharacter.create(specKey, {
-      name: `${CHARACTER_CATALOG[specKey].label} #${state.npcCounter}`,
-      x,
-      z,
-      yaw: Math.random() * Math.PI * 2,
-      isNpc: true,
-    });
-    scene.add(npc.root);
-    state.characters.push(npc);
-    updateHudLabels();
-    hideError();
-  } catch (err) {
-    showError(`Failed to load NPC: ${err.message}`);
-  } finally {
-    dom.btnSpawnNpc.disabled = false;
+  const ally = await HumanCharacter.create(key, {
+    name: `Ally #${state.npcCounter}`,
+    team: 'ally',
+    weaponId: state.weaponTier >= 2 ? 'plasma_rifle' : 'pulse_blade',
+    x,
+    z,
+  });
+  scene.add(ally.root);
+  state.characters.push(ally);
+  showEventBanner(`${ally.name} JOINED YOUR SQUAD!`);
+  updateHud();
+}
+
+async function spawnRogueBot() {
+  if (countByTeam('enemy') >= MAX_ENEMIES) {
+    showError(`Maximum rogue bots active (${MAX_ENEMIES}).`);
+    return;
   }
+  const angle = Math.random() * Math.PI * 2;
+  const dist = 22 + Math.random() * 20;
+  const key = state.npcCounter % 2 === 0 ? 'soldier' : 'xbot';
+  state.npcCounter += 1;
+  const bot = await HumanCharacter.create(key, {
+    name: `Rogue Bot #${state.npcCounter}`,
+    team: 'enemy',
+    weaponId: 'plasma_rifle',
+    x: Math.cos(angle) * dist,
+    z: Math.sin(angle) * dist,
+  });
+  scene.add(bot.root);
+  state.characters.push(bot);
+  updateHud();
 }
 
 const input = new InputController(
-  dom.joystickBase,
-  dom.joystickStick,
-  dom.btnSprint,
-  dom.btnJump,
+  {
+    canvas: dom.canvas,
+    joystickBase: dom.joystickBase,
+    joystickStick: dom.joystickStick,
+    btnSprint: dom.btnSprint,
+    btnJump: dom.btnJump,
+    btnAttack: dom.btnAttack,
+    btnUltra: dom.btnUltra,
+    btnTalk: dom.btnTalk,
+  },
   {
     onToggleCamera: toggleCameraMode,
-    onSwitchCharacter: cycleActiveCharacter,
+    onSwitchCharacter: cycleActiveHero,
+    onToggleMenu: () => dom.btnToggleMenu.click(),
   }
 );
 
-// UI event bindings
+// UI bindings
 dom.errorClose.addEventListener('click', hideError);
+dom.btnUpdateReload.addEventListener('click', () => window.location.reload());
+dom.btnUpdateDismiss.addEventListener('click', () => dom.updateToast.classList.add('hidden'));
 
-dom.btnMenu.addEventListener('click', () => {
-  const isHidden = dom.drawer.classList.toggle('hidden');
-  dom.btnMenu.setAttribute('aria-expanded', String(!isHidden));
+dom.menuPickSoldier.addEventListener('click', () => {
+  state.selectedHeroKey = 'soldier';
+  dom.menuPickSoldier.classList.add('active');
+  dom.menuPickXbot.classList.remove('active');
+  replaceHeroModel('soldier');
+});
+dom.menuPickXbot.addEventListener('click', () => {
+  state.selectedHeroKey = 'xbot';
+  dom.menuPickXbot.classList.add('active');
+  dom.menuPickSoldier.classList.remove('active');
+  replaceHeroModel('xbot');
+});
+dom.btnPlayGame.addEventListener('click', () => {
+  state.started = true;
+  dom.mainMenu.classList.add('hidden');
+  sfx.playJump(false);
+});
+dom.btnMenuUpgrades.addEventListener('click', () => {
+  dom.mainMenu.classList.add('hidden');
+  renderUpgradeShop();
+  dom.upgradeDrawer.classList.remove('hidden');
+});
+dom.btnMenuSquad.addEventListener('click', () => {
+  dom.mainMenu.classList.add('hidden');
+  dom.drawer.classList.remove('hidden');
+});
+dom.btnMenuGraphics.addEventListener('click', cycleGraphics);
+
+dom.btnOpenMainMenu.addEventListener('click', () => {
+  dom.drawer.classList.add('hidden');
+  dom.upgradeDrawer.classList.add('hidden');
+  dom.mainMenu.classList.remove('hidden');
+});
+
+dom.btnToggleMenu.addEventListener('click', () => {
+  const hidden = dom.drawer.classList.toggle('hidden');
+  dom.btnToggleMenu.setAttribute('aria-expanded', String(!hidden));
+});
+
+dom.btnOpenUpgrades.addEventListener('click', () => {
+  renderUpgradeShop();
+  dom.upgradeDrawer.classList.toggle('hidden');
+});
+dom.btnCloseUpgrades.addEventListener('click', () => {
+  dom.upgradeDrawer.classList.add('hidden');
 });
 
 dom.btnSoldier.addEventListener('click', () => {
-  const ch = getActiveCharacter();
-  if (ch && ch.spec.id === 'soldier') return;
-  replaceActiveModel('soldier');
+  const hero = getHero();
+  if (hero && hero.spec.id !== 'soldier') replaceHeroModel('soldier');
 });
-
 dom.btnXbot.addEventListener('click', () => {
-  const ch = getActiveCharacter();
-  if (ch && ch.spec.id === 'xbot') return;
-  replaceActiveModel('xbot');
+  const hero = getHero();
+  if (hero && hero.spec.id !== 'xbot') replaceHeroModel('xbot');
 });
 
+dom.btnSpawnAlly.addEventListener('click', () => spawnSquadAlly().catch((e) => showError(e.message)));
+dom.btnSpawnEnemy.addEventListener('click', () => spawnRogueBot().catch((e) => showError(e.message)));
+dom.btnSwitchNpc.addEventListener('click', cycleActiveHero);
 dom.btnCameraMode.addEventListener('click', toggleCameraMode);
-
-dom.btnLighting.addEventListener('click', () => {
-  state.lightingMode = state.lightingMode === 'day' ? 'night' : 'day';
-  world.setLightingMode(state.lightingMode);
-  dom.btnLighting.textContent =
-    state.lightingMode === 'day' ? 'Light: Day' : 'Light: Night';
+dom.btnLighting.addEventListener('click', cycleLighting);
+dom.btnGraphics.addEventListener('click', cycleGraphics);
+dom.btnMute.addEventListener('click', () => {
+  const muted = sfx.toggleMute();
+  dom.btnMute.textContent = muted ? 'SFX: Off' : 'SFX: On';
 });
-
-dom.btnSpawnNpc.addEventListener('click', spawnNpc);
-dom.btnSwitchNpc.addEventListener('click', cycleActiveCharacter);
 
 dom.btnReset.addEventListener('click', () => {
-  const ch = getActiveCharacter();
-  if (!ch) return;
-  ch.resetPose(0, 0);
-  camera.position.set(0, 4.2, 7.6);
-  controls.target.set(0, 1.25, 0);
+  const hero = getHero();
+  if (!hero) return;
+  hero.resetPose(0, 0);
+  camera.position.set(0, 5.2, 10.5);
+  controls.target.set(0, 1.4, 0);
   state.lastTargetPos.set(0, 0, 0);
   controls.update();
-  updateHudLabels();
+  updateHud();
+});
+
+dom.btnDialogueNext.addEventListener('click', () => {
+  state.dialogueIndex += 1;
+  renderDialogue();
+});
+dom.btnDialogueClose.addEventListener('click', () => {
+  dom.dialogueCard.classList.add('hidden');
 });
 
 window.addEventListener('resize', () => {
@@ -288,63 +809,104 @@ window.addEventListener('resize', () => {
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
-// Expose safe read-only state hook for automated verification
+// CI / Software update watcher
+const updater = new UpdateWatcher(
+  (message) => {
+    dom.updateToastText.textContent = message;
+    dom.updateToast.classList.remove('hidden');
+  },
+  (statusLabel) => {
+    dom.ciStatusText.textContent = statusLabel;
+    dom.menuCiBadge.textContent = statusLabel;
+  }
+);
+updater.start();
+
+// Safe read-only debug state
 window.__APP_DEBUG__ = {
   getState: () => ({
-    characterCount: state.characters.length,
-    activeName: getActiveCharacter()?.name || null,
-    activeClip: getActiveCharacter()?.currentActionName || null,
-    position: getActiveCharacter()
-      ? {
-          x: Number(getActiveCharacter().position.x.toFixed(2)),
-          y: Number(getActiveCharacter().position.y.toFixed(2)),
-          z: Number(getActiveCharacter().position.z.toFixed(2)),
-        }
-      : null,
-    lightingMode: state.lightingMode,
-    followCamera: state.followCamera,
+    level: state.level,
+    xp: state.xp,
+    shards: state.shards,
+    weaponTier: state.weaponTier,
+    ultraEnergy: Math.round(state.ultraEnergy),
+    allies: countByTeam('ally'),
+    enemies: countByTeam('enemy'),
+    graphics: world.getGraphicsPreset(),
+    lighting: world.getLightingMode(),
   }),
 };
 
-// Initial load
 async function init() {
   try {
     const hero = await HumanCharacter.create('soldier', {
-      name: 'Soldier',
+      name: 'Vanguard',
+      team: 'hero',
+      isPlayer: true,
+      maxHp: getHeroStats().maxHp,
+      weaponId: 'pulse_blade',
       x: 0,
       z: 0,
-      isNpc: false,
     });
     scene.add(hero.root);
     state.characters.push(hero);
 
-    // Spawn a second autonomous real 3D human right away
-    const companion = await HumanCharacter.create('xbot', {
-      name: 'X-Bot #1',
-      x: 3.4,
-      z: -2.6,
-      yaw: -0.6,
-      isNpc: true,
+    // Mentor NPC for quests & dialogue
+    const mentor = await HumanCharacter.create('xbot', {
+      name: 'Commander Nova',
+      team: 'mentor',
+      x: -4.8,
+      z: -5.4,
+      yaw: 0.7,
     });
-    scene.add(companion.root);
-    state.characters.push(companion);
-    state.npcCounter = 1;
+    scene.add(mentor.root);
+    state.characters.push(mentor);
 
+    // Friendly starting squad ally
+    const ally = await HumanCharacter.create('xbot', {
+      name: 'Ally #1',
+      team: 'ally',
+      weaponId: 'pulse_blade',
+      x: 4.0,
+      z: -2.2,
+    });
+    scene.add(ally.root);
+    state.characters.push(ally);
+
+    // Starting Rogue Bots patrolling outer plaza
+    const botSpots = [
+      [18, -14],
+      [-19, -15],
+      [4, -26],
+    ];
+    for (let i = 0; i < botSpots.length; i++) {
+      const [bx, bz] = botSpots[i];
+      const bot = await HumanCharacter.create(i % 2 === 0 ? 'soldier' : 'xbot', {
+        name: `Rogue Bot #${i + 1}`,
+        team: 'enemy',
+        weaponId: 'plasma_rifle',
+        x: bx,
+        z: bz,
+      });
+      scene.add(bot.root);
+      state.characters.push(bot);
+    }
+
+    state.npcCounter = 4;
     state.lastTargetPos.copy(hero.position);
     renderEmoteButtons(hero.spec);
-    updateCharacterButtons();
-    updateHudLabels();
+    renderUpgradeShop();
+    updateHud();
     dom.loadingOverlay.classList.add('hidden');
   } catch (err) {
     dom.loadingTitle.textContent = 'Load Error';
     dom.loadingDetail.textContent = err.message;
-    showError(`3D startup failed: ${err.message}`);
+    showError(`3D Arena failed to start: ${err.message}`);
   }
 }
 
 init();
 
-// Main loop
 let lastTime = performance.now();
 let hudAccum = 0;
 
@@ -354,19 +916,26 @@ function animate(now) {
   lastTime = now;
   const elapsed = now * 0.001;
 
-  const active = getActiveCharacter();
-  const move = input.getMovement();
-  const wantsJump = input.consumeJump();
+  const hero = getHero();
+  const stats = getHeroStats();
 
-  if (active) {
-    // Camera-relative movement direction on XZ plane
+  // Passive ultra recharge
+  state.ultraEnergy = Math.min(100, state.ultraEnergy + dt * 3.8);
+
+  if (hero && hero.alive) {
+    const move = input.getMovement();
+    const wantsJump = input.consumeJump();
+    const wantsAttack = input.consumeAttack();
+    const wantsUltra = input.consumeUltra();
+    const wantsTalk = input.consumeInteract();
+
+    if (wantsAttack) triggerHeroAttack();
+    if (wantsUltra) triggerUltraAttack();
+
     camera.getWorldDirection(camForward);
     camForward.y = 0;
-    if (camForward.lengthSq() > 1e-6) {
-      camForward.normalize();
-    } else {
-      camForward.set(0, 0, -1);
-    }
+    if (camForward.lengthSq() > 1e-6) camForward.normalize();
+    else camForward.set(0, 0, -1);
     camRight.crossVectors(camForward, worldUp).normalize();
 
     const dirX = camRight.x * move.x - camForward.x * move.z;
@@ -375,31 +944,197 @@ function animate(now) {
     const nx = dirLen > 1e-5 ? dirX / dirLen : 0;
     const nz = dirLen > 1e-5 ? dirZ / dirLen : 0;
 
-    active.updatePlayer(
+    const motion = hero.updatePlayer(
       dt,
+      elapsed,
       nx,
       nz,
       move.magnitude,
       move.sprint,
       wantsJump,
-      world.colliders
+      world.colliders,
+      camera,
+      stats
     );
 
-    world.selectionRing.position.x = active.position.x;
-    world.selectionRing.position.z = active.position.z;
+    if (motion.jumpedType) {
+      sfx.playJump(motion.jumpedType === 'double');
+      if (motion.jumpedType === 'double') {
+        spawnShockwaveRing(hero.position.x, hero.position.y + 0.1, hero.position.z, 0x38bdf8, 3.2, 0.28);
+      }
+    }
+
+    if (motion.slammed) {
+      sfx.playSlam();
+      state.screenShake = 0.4;
+      spawnShockwaveRing(hero.position.x, 0.15, hero.position.z, 0x22c55e, 9.5, 0.45);
+      spawnBurst(hero.position.x, 0.4, hero.position.z, 0x38bdf8, 18, 10);
+      for (const ch of state.characters) {
+        if (ch.alive && ch.team === 'enemy') {
+          const d = Math.hypot(ch.position.x - hero.position.x, ch.position.z - hero.position.z);
+          if (d < 9.5) {
+            const dead = ch.takeDamage(Math.round(stats.damage * 1.4), hero.position.x, hero.position.z);
+            if (dead) handleEnemyDefeated(ch);
+          }
+        }
+      }
+    }
+
+    // Jump pads
+    for (const pad of world.jumpPads) {
+      const d = Math.hypot(hero.position.x - pad.x, hero.position.z - pad.z);
+      if (d < pad.r && hero.position.y < 1.2 && hero.verticalVelocity <= 2) {
+        hero.verticalVelocity = pad.boost;
+        hero.grounded = false;
+        hero.jumpsRemaining = 1;
+        sfx.playJumpPad();
+        spawnShockwaveRing(pad.x, 0.35, pad.z, 0x22c55e, 5.2, 0.35);
+      }
+    }
+
+    // Energy crystal pickups
+    for (const c of world.crystals) {
+      if (!c.active) continue;
+      const d = Math.hypot(hero.position.x - c.x, hero.position.z - c.z);
+      if (d < 2.2) {
+        c.active = false;
+        c.respawnTimer = 18;
+        c.mesh.visible = false;
+        state.crystalsCollected += 1;
+        state.ultraEnergy = Math.min(100, state.ultraEnergy + 15);
+        hero.heal(16);
+        sfx.playCrystal();
+        spawnBurst(c.x, c.baseY, c.z, 0xfbbf24, 12, 8);
+        grantXpAndShards(c.xp, c.value);
+        updateQuestDisplay();
+      }
+    }
+
+    // Nearby NPC dialogue detection
+    let closestNpc = null;
+    let closestDist = 5.5;
+    for (const ch of state.characters) {
+      if (!ch.alive || ch === hero || (ch.team !== 'mentor' && ch.team !== 'ally')) continue;
+      const d = Math.hypot(ch.position.x - hero.position.x, ch.position.z - hero.position.z);
+      if (d < closestDist) {
+        closestDist = d;
+        closestNpc = ch;
+      }
+    }
+    state.nearbyTalkTarget = closestNpc;
+    dom.btnTalk.classList.toggle('hidden', !closestNpc);
+    if (wantsTalk && closestNpc) {
+      openDialogue(closestNpc);
+    }
+
+    world.selectionRing.position.x = hero.position.x;
+    world.selectionRing.position.z = hero.position.z;
 
     if (state.followCamera) {
-      desiredTarget.set(active.position.x, active.position.y + 1.25, active.position.z);
-      deltaTarget.copy(active.position).sub(state.lastTargetPos);
+      desiredTarget.set(hero.position.x, hero.position.y + 1.45, hero.position.z);
+      deltaTarget.copy(hero.position).sub(state.lastTargetPos);
       camera.position.add(deltaTarget);
       controls.target.lerp(desiredTarget, Math.min(1, dt * 8));
-      state.lastTargetPos.copy(active.position);
+      state.lastTargetPos.copy(hero.position);
     }
   }
 
+  // AI updates
   for (let i = 0; i < state.characters.length; i++) {
-    if (i === state.activeIndex) continue;
-    state.characters[i].updateNpc(dt, world.colliders);
+    const ch = state.characters[i];
+    if (i === state.activeIndex || !ch.alive) {
+      ch.root.visible = ch.alive;
+      continue;
+    }
+    ch.root.visible = true;
+    ch.updateAi(dt, elapsed, world.colliders, camera, hero, state.characters, (shooter, dx, dz) => {
+      fireProjectile(shooter, dx, dz, false);
+    });
+  }
+
+  // Projectiles update & collisions
+  for (let i = state.projectiles.length - 1; i >= 0; i--) {
+    const p = state.projectiles[i];
+    p.life -= dt;
+    p.mesh.position.x += p.vx * dt;
+    p.mesh.position.z += p.vz * dt;
+
+    let remove = p.life <= 0;
+    if (!remove) {
+      for (const ch of state.characters) {
+        if (!ch.alive) continue;
+        const hit =
+          (p.team === 'enemy' && (ch.team === 'hero' || ch.team === 'ally')) ||
+          (p.team !== 'enemy' && ch.team === 'enemy');
+        if (!hit) continue;
+
+        const d = Math.hypot(
+          ch.position.x - p.mesh.position.x,
+          ch.position.z - p.mesh.position.z
+        );
+        if (d < 1.1) {
+          remove = true;
+          sfx.playHit();
+          spawnBurst(p.mesh.position.x, p.mesh.position.y, p.mesh.position.z, p.color, 8, 7);
+          const dead = ch.takeDamage(p.damage, p.mesh.position.x, p.mesh.position.z);
+          if (ch.team === 'enemy') {
+            if (p.fromHero) state.ultraEnergy = Math.min(100, state.ultraEnergy + 6);
+            if (dead) handleEnemyDefeated(ch);
+          } else if (ch === hero && dead) {
+            showEventBanner('HERO REBOOTING...');
+            window.setTimeout(() => {
+              hero.resetPose(0, 0);
+              updateHud();
+            }, 1400);
+          } else if (dead) {
+            window.setTimeout(() => ch.resetPose(ch.position.x + 2, ch.position.z + 2), 4000);
+          }
+          break;
+        }
+      }
+    }
+
+    if (remove) {
+      scene.remove(p.mesh);
+      p.mesh.geometry.dispose();
+      p.mesh.material.dispose();
+      state.projectiles.splice(i, 1);
+    }
+  }
+
+  // Visual effects update
+  for (let i = state.effects.length - 1; i >= 0; i--) {
+    const fx = state.effects[i];
+    fx.life -= dt;
+    if (fx.life <= 0) {
+      scene.remove(fx.mesh);
+      if (fx.type === 'ring') {
+        fx.mesh.geometry.dispose();
+        fx.mesh.material.dispose();
+      }
+      state.effects.splice(i, 1);
+      continue;
+    }
+
+    const t = 1 - fx.life / fx.maxLife;
+    if (fx.type === 'ring') {
+      const s = 0.6 + fx.maxScale * t;
+      fx.mesh.scale.setScalar(s);
+      fx.mesh.material.opacity = 1 - t;
+    } else if (fx.type === 'spark') {
+      fx.vy -= 18 * dt;
+      fx.mesh.position.x += fx.vx * dt;
+      fx.mesh.position.y += fx.vy * dt;
+      fx.mesh.position.z += fx.vz * dt;
+      fx.mesh.scale.setScalar(Math.max(0.1, 1 - t));
+    }
+  }
+
+  // Subtle screen shake on Ultra / Ground Slam
+  if (state.screenShake > 0) {
+    state.screenShake = Math.max(0, state.screenShake - dt * 1.8);
+    camera.position.x += (Math.random() - 0.5) * state.screenShake * 0.45;
+    camera.position.y += (Math.random() - 0.5) * state.screenShake * 0.35;
   }
 
   world.update(dt, elapsed);
@@ -407,9 +1142,9 @@ function animate(now) {
   renderer.render(scene, camera);
 
   hudAccum += dt;
-  if (hudAccum >= 0.12) {
+  if (hudAccum >= 0.1) {
     hudAccum = 0;
-    updateHudLabels();
+    updateHud();
   }
 }
 

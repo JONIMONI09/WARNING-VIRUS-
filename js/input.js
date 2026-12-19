@@ -1,10 +1,7 @@
 export class InputController {
-  constructor(joystickBase, joystickStick, sprintBtn, jumpBtn, callbacks = {}) {
+  constructor(elements, callbacks = {}) {
     this.keys = new Set();
-    this.joystickBase = joystickBase;
-    this.joystickStick = joystickStick;
-    this.sprintBtn = sprintBtn;
-    this.jumpBtn = jumpBtn;
+    this.el = elements;
     this.callbacks = callbacks;
 
     this.joyActive = false;
@@ -13,6 +10,9 @@ export class InputController {
     this.joyY = 0;
     this.sprintToggled = false;
     this.jumpQueued = false;
+    this.attackQueued = false;
+    this.ultraQueued = false;
+    this.interactQueued = false;
 
     this._onKeyDown = this._handleKeyDown.bind(this);
     this._onKeyUp = this._handleKeyUp.bind(this);
@@ -22,6 +22,10 @@ export class InputController {
     this._onJoyUp = this._handleJoyUp.bind(this);
     this._onSprintClick = this._handleSprintClick.bind(this);
     this._onJumpClick = this._handleJumpClick.bind(this);
+    this._onAttackClick = this._handleAttackClick.bind(this);
+    this._onUltraClick = this._handleUltraClick.bind(this);
+    this._onTalkClick = this._handleTalkClick.bind(this);
+    this._onCanvasPointerDown = this._handleCanvasPointerDown.bind(this);
 
     this.bind();
   }
@@ -31,13 +35,17 @@ export class InputController {
     window.addEventListener('keyup', this._onKeyUp);
     window.addEventListener('blur', this._onBlur);
 
-    this.joystickBase.addEventListener('pointerdown', this._onJoyDown);
+    this.el.joystickBase.addEventListener('pointerdown', this._onJoyDown);
     window.addEventListener('pointermove', this._onJoyMove);
     window.addEventListener('pointerup', this._onJoyUp);
     window.addEventListener('pointercancel', this._onJoyUp);
 
-    this.sprintBtn.addEventListener('click', this._onSprintClick);
-    this.jumpBtn.addEventListener('click', this._onJumpClick);
+    this.el.btnSprint.addEventListener('click', this._onSprintClick);
+    this.el.btnJump.addEventListener('click', this._onJumpClick);
+    this.el.btnAttack.addEventListener('click', this._onAttackClick);
+    this.el.btnUltra.addEventListener('click', this._onUltraClick);
+    this.el.btnTalk.addEventListener('click', this._onTalkClick);
+    this.el.canvas.addEventListener('dblclick', this._onCanvasPointerDown);
   }
 
   dispose() {
@@ -45,13 +53,17 @@ export class InputController {
     window.removeEventListener('keyup', this._onKeyUp);
     window.removeEventListener('blur', this._onBlur);
 
-    this.joystickBase.removeEventListener('pointerdown', this._onJoyDown);
+    this.el.joystickBase.removeEventListener('pointerdown', this._onJoyDown);
     window.removeEventListener('pointermove', this._onJoyMove);
     window.removeEventListener('pointerup', this._onJoyUp);
     window.removeEventListener('pointercancel', this._onJoyUp);
 
-    this.sprintBtn.removeEventListener('click', this._onSprintClick);
-    this.jumpBtn.removeEventListener('click', this._onJumpClick);
+    this.el.btnSprint.removeEventListener('click', this._onSprintClick);
+    this.el.btnJump.removeEventListener('click', this._onJumpClick);
+    this.el.btnAttack.removeEventListener('click', this._onAttackClick);
+    this.el.btnUltra.removeEventListener('click', this._onUltraClick);
+    this.el.btnTalk.removeEventListener('click', this._onTalkClick);
+    this.el.canvas.removeEventListener('dblclick', this._onCanvasPointerDown);
   }
 
   _handleKeyDown(event) {
@@ -65,11 +77,19 @@ export class InputController {
 
     if (code === 'Space' && !event.repeat) {
       this.jumpQueued = true;
+    } else if ((code === 'KeyJ' || code === 'KeyF') && !event.repeat) {
+      this.attackQueued = true;
+    } else if (code === 'KeyU' && !event.repeat) {
+      this.ultraQueued = true;
+    } else if (code === 'KeyE' && !event.repeat) {
+      this.interactQueued = true;
     } else if (code === 'KeyC' && !event.repeat && this.callbacks.onToggleCamera) {
       this.callbacks.onToggleCamera();
     } else if (code === 'Tab' && !event.repeat && this.callbacks.onSwitchCharacter) {
       event.preventDefault();
       this.callbacks.onSwitchCharacter();
+    } else if (code === 'KeyM' && !event.repeat && this.callbacks.onToggleMenu) {
+      this.callbacks.onToggleMenu();
     }
 
     this.keys.add(code);
@@ -103,7 +123,7 @@ export class InputController {
   }
 
   _updateJoystick(clientX, clientY) {
-    const rect = this.joystickBase.getBoundingClientRect();
+    const rect = this.el.joystickBase.getBoundingClientRect();
     const cx = rect.left + rect.width * 0.5;
     const cy = rect.top + rect.height * 0.5;
     const maxRadius = rect.width * 0.36;
@@ -119,7 +139,7 @@ export class InputController {
 
     this.joyX = maxRadius > 0 ? dx / maxRadius : 0;
     this.joyY = maxRadius > 0 ? dy / maxRadius : 0;
-    this.joystickStick.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`;
+    this.el.joystickStick.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`;
   }
 
   _resetJoystick() {
@@ -127,22 +147,56 @@ export class InputController {
     this.joyPointerId = null;
     this.joyX = 0;
     this.joyY = 0;
-    this.joystickStick.style.transform = 'translate(0px, 0px)';
+    this.el.joystickStick.style.transform = 'translate(0px, 0px)';
   }
 
   _handleSprintClick() {
     this.sprintToggled = !this.sprintToggled;
-    this.sprintBtn.setAttribute('aria-pressed', String(this.sprintToggled));
+    this.el.btnSprint.setAttribute('aria-pressed', String(this.sprintToggled));
   }
 
   _handleJumpClick() {
     this.jumpQueued = true;
   }
 
+  _handleAttackClick() {
+    this.attackQueued = true;
+  }
+
+  _handleUltraClick() {
+    this.ultraQueued = true;
+  }
+
+  _handleTalkClick() {
+    this.interactQueued = true;
+  }
+
+  _handleCanvasPointerDown() {
+    this.attackQueued = true;
+  }
+
   consumeJump() {
-    if (!this.jumpQueued) return false;
+    const v = this.jumpQueued;
     this.jumpQueued = false;
-    return true;
+    return v;
+  }
+
+  consumeAttack() {
+    const v = this.attackQueued;
+    this.attackQueued = false;
+    return v;
+  }
+
+  consumeUltra() {
+    const v = this.ultraQueued;
+    this.ultraQueued = false;
+    return v;
+  }
+
+  consumeInteract() {
+    const v = this.interactQueued;
+    this.interactQueued = false;
+    return v;
   }
 
   getMovement() {

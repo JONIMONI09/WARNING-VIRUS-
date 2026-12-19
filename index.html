@@ -3,26 +3,58 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self';">
-  <title>3D Humans Sandbox — Controllable Characters</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://api.github.com; font-src 'self'; object-src 'none'; base-uri 'self';">
+  <title>Solaris Arena — 3D Superhero Open-World Sandbox</title>
   <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
   <!-- Layer 1: 3D WebGL Canvas -->
-  <div id="canvas-wrap" aria-label="3D scene">
+  <div id="canvas-wrap" aria-label="3D Open-World Arena">
     <canvas id="scene-canvas"></canvas>
   </div>
 
-  <!-- Loading Overlay (z-index 200) -->
+  <!-- Layer 180: Vibrant Main Menu Overlay -->
+  <section id="main-menu" class="main-menu" aria-label="Main menu">
+    <div class="menu-card">
+      <div class="menu-badge" id="menu-ci-badge">Checking CI status...</div>
+      <h1 class="menu-title">SOLARIS ARENA</h1>
+      <p class="menu-subtitle">3D Superhero Open-World · Rigged Humans · Squad Combat · Weapon Upgrades</p>
+
+      <div class="menu-hero-pick">
+        <button id="menu-pick-soldier" type="button" class="hero-pick-btn active" data-hero="soldier">Vanguard</button>
+        <button id="menu-pick-xbot" type="button" class="hero-pick-btn" data-hero="xbot">Cyber-X</button>
+      </div>
+
+      <button id="btn-play-game" type="button" class="menu-play-btn">PLAY NOW</button>
+
+      <div class="menu-secondary-row">
+        <button id="btn-menu-upgrades" type="button" class="chip-btn">Upgrades</button>
+        <button id="btn-menu-squad" type="button" class="chip-btn">Squad</button>
+        <button id="btn-menu-graphics" type="button" class="chip-btn">Graphics: Balanced</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Layer 200: Loading Overlay -->
   <div id="loading-overlay" role="status" aria-live="polite">
     <div class="loading-card">
       <div class="spinner" aria-hidden="true"></div>
-      <div id="loading-title">Loading real 3D humans...</div>
-      <div id="loading-detail">Initializing WebGL scene and GLB models</div>
+      <div id="loading-title">Loading Solaris Arena...</div>
+      <div id="loading-detail">Preparing rigged 3D heroes and open-world plaza</div>
     </div>
   </div>
 
-  <!-- Error Banner (hidden unless load error occurs) -->
+  <!-- Layer 190: CI / Software Update Toast -->
+  <div id="update-toast" class="update-toast hidden" role="status" aria-live="polite">
+    <span id="update-toast-text">New update ready!</span>
+    <button id="btn-update-reload" type="button" class="toast-btn">Reload</button>
+    <button id="btn-update-dismiss" type="button" class="icon-btn" aria-label="Dismiss update notification">✕</button>
+  </div>
+
+  <!-- Floating Event Banner (Level Up / Ultra / Quest) -->
+  <div id="event-banner" class="event-banner hidden" role="status" aria-live="polite"></div>
+
+  <!-- Error Banner -->
   <div id="error-banner" class="hidden" role="alert">
     <span id="error-text"></span>
     <button id="btn-error-close" type="button" class="icon-btn" aria-label="Close error message">✕</button>
@@ -30,55 +62,107 @@
 
   <!-- Layer 100: Non-blocking HUD Overlay -->
   <div id="hud-overlay">
-    <!-- Top Bar -->
+    <!-- Top HUD -->
     <header class="hud-top">
-      <div class="brand-pill">
-        <span class="status-dot" id="status-dot"></span>
-        <div>
-          <div class="brand-title">3D Humans Sandbox</div>
-          <div class="brand-sub" id="active-char-label">Soldier · Idle</div>
+      <div class="hero-hud-card">
+        <div class="level-orb" id="hud-level">1</div>
+        <div class="hero-bars">
+          <div class="hero-bar-title">
+            <span id="active-char-label">Vanguard · Pulse Blade</span>
+            <span id="hud-shards" class="shards-pill">0 Shards</span>
+          </div>
+          <div class="bar-track" aria-label="Health">
+            <div class="bar-fill hp" id="bar-hp"></div>
+          </div>
+          <div class="bar-row-mini">
+            <div class="bar-track mini" aria-label="Experience">
+              <div class="bar-fill xp" id="bar-xp"></div>
+            </div>
+            <div class="bar-track mini" aria-label="Ultra Energy">
+              <div class="bar-fill ultra" id="bar-ultra"></div>
+            </div>
+          </div>
         </div>
       </div>
 
       <div class="hud-top-actions">
-        <div class="stat-pill" id="stats-readout" aria-live="off">0.0 m/s</div>
-        <button id="btn-toggle-menu" type="button" class="hud-btn" aria-expanded="false" aria-controls="control-drawer">Controls</button>
+        <div class="quest-pill" id="hud-quest">Defeat 3 Bots (0/3)</div>
+        <button id="btn-open-upgrades" type="button" class="hud-btn accent">Upgrades</button>
+        <button id="btn-toggle-menu" type="button" class="hud-btn" aria-expanded="false" aria-controls="control-drawer">Menu</button>
       </div>
     </header>
 
-    <!-- Collapsible Control Drawer -->
-    <aside id="control-drawer" class="drawer hidden" aria-label="Character and scene options">
+    <!-- Collapsible Control / Squad / Settings Drawer -->
+    <aside id="control-drawer" class="drawer hidden" aria-label="Squad and settings panel">
       <div class="drawer-section">
-        <div class="drawer-label">Select Character</div>
+        <div class="drawer-label">Active Hero</div>
         <div class="btn-row">
-          <button id="btn-char-soldier" type="button" class="chip-btn active" data-char="soldier">Soldier</button>
-          <button id="btn-char-xbot" type="button" class="chip-btn" data-char="xbot">X-Bot</button>
+          <button id="btn-char-soldier" type="button" class="chip-btn active">Vanguard</button>
+          <button id="btn-char-xbot" type="button" class="chip-btn">Cyber-X</button>
         </div>
       </div>
 
       <div class="drawer-section">
-        <div class="drawer-label">Animation / Emote</div>
+        <div class="drawer-label">Squad &amp; Enemies</div>
+        <div class="btn-row wrap">
+          <button id="btn-spawn-ally" type="button" class="chip-btn good">+ Recruit Ally</button>
+          <button id="btn-spawn-enemy" type="button" class="chip-btn danger">+ Spawn Bot</button>
+          <button id="btn-switch-npc" type="button" class="chip-btn">Next Human</button>
+        </div>
+        <p class="hint-text" id="squad-status">Squad: 1 Ally · Enemies: 3 Bots</p>
+      </div>
+
+      <div class="drawer-section">
+        <div class="drawer-label">Animations &amp; Emotes</div>
         <div class="btn-grid" id="emote-buttons"></div>
       </div>
 
       <div class="drawer-section">
-        <div class="drawer-label">Scene &amp; Camera</div>
+        <div class="drawer-label">World &amp; Performance</div>
         <div class="btn-row wrap">
           <button id="btn-camera-mode" type="button" class="chip-btn active">Camera: Follow</button>
-          <button id="btn-lighting" type="button" class="chip-btn">Light: Day</button>
-          <button id="btn-spawn-npc" type="button" class="chip-btn">+ Spawn NPC</button>
-          <button id="btn-switch-npc" type="button" class="chip-btn">Next Human</button>
+          <button id="btn-lighting" type="button" class="chip-btn">Sky: Day</button>
+          <button id="btn-graphics" type="button" class="chip-btn">Graphics: Balanced</button>
+          <button id="btn-mute" type="button" class="chip-btn">SFX: On</button>
+          <button id="btn-open-main-menu" type="button" class="chip-btn">Main Menu</button>
           <button id="btn-reset" type="button" class="chip-btn danger">Reset</button>
         </div>
       </div>
 
-      <div class="drawer-section hint-block">
-        <div class="drawer-label">Keyboard &amp; Mouse</div>
-        <p class="hint-text">WASD / Arrow keys: Move · Shift: Sprint · Space: Jump · C: Camera · Tab: Switch human · Drag: Orbit camera</p>
+      <div class="drawer-section">
+        <div class="drawer-label">Build &amp; CI Status</div>
+        <p class="hint-text" id="ci-status-text">Checking latest CI run...</p>
       </div>
     </aside>
 
-    <!-- Bottom Controls: Virtual Joystick (left) & Action Buttons (right) -->
+    <!-- Upgrade Shop Drawer -->
+    <aside id="upgrade-drawer" class="drawer left hidden" aria-label="Weapon and hero upgrades">
+      <div class="drawer-header-row">
+        <div class="drawer-label">Hero &amp; Weapon Upgrades</div>
+        <button id="btn-close-upgrades" type="button" class="icon-btn" aria-label="Close upgrades">✕</button>
+      </div>
+      <div class="drawer-section">
+        <div class="drawer-label">Weapon Tiers</div>
+        <div id="weapon-list" class="upgrade-list"></div>
+      </div>
+      <div class="drawer-section">
+        <div class="drawer-label">Superpowers</div>
+        <div id="stat-upgrade-list" class="upgrade-list"></div>
+      </div>
+    </aside>
+
+    <!-- Dialogue Card -->
+    <div id="dialogue-card" class="dialogue-card hidden" role="dialog" aria-label="NPC Dialogue">
+      <div class="dialogue-speaker" id="dialogue-speaker">Commander Nova</div>
+      <p class="dialogue-text" id="dialogue-text"></p>
+      <p class="dialogue-tip" id="dialogue-tip"></p>
+      <div class="btn-row">
+        <button id="btn-dialogue-next" type="button" class="chip-btn active">Next</button>
+        <button id="btn-dialogue-close" type="button" class="chip-btn">Close</button>
+      </div>
+    </div>
+
+    <!-- Bottom Touch Controls -->
     <div class="hud-bottom">
       <div id="joystick-zone" aria-label="Virtual joystick">
         <div id="joystick-base">
@@ -86,9 +170,16 @@
         </div>
       </div>
 
-      <div class="action-cluster">
-        <button id="btn-action-sprint" type="button" class="action-btn" aria-pressed="false">Sprint</button>
-        <button id="btn-action-jump" type="button" class="action-btn primary">Jump</button>
+      <div class="combat-cluster">
+        <button id="btn-action-talk" type="button" class="action-btn talk hidden">Talk (E)</button>
+        <div class="action-row">
+          <button id="btn-action-sprint" type="button" class="action-btn" aria-pressed="false">Sprint</button>
+          <button id="btn-action-jump" type="button" class="action-btn jump">Jump</button>
+        </div>
+        <div class="action-row">
+          <button id="btn-action-attack" type="button" class="action-btn attack">Attack</button>
+          <button id="btn-action-ultra" type="button" class="action-btn ultra" disabled>Ultra 0%</button>
+        </div>
       </div>
     </div>
   </div>
