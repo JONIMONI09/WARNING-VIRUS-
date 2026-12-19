@@ -373,3 +373,114 @@ test('v7.8.0: P2P live chat validates, sanitizes & routes through multiplayer se
   assert.equal(received[1].text, 'Ready for boss!');
   session.leaveRoom();
 });
+
+import {
+  TRYSTERO_APP_ID,
+  TRYSTERO_RELAYS,
+  createTrysteroTransport,
+  formatP2pStatus,
+} from '../js/multiplayer.js';
+
+test('v7.9.0: createTrysteroTransport uses exact appId, 3 explicit wss relays, join/leave & send', async () => {
+  let capturedConfig = null;
+  let capturedRoom = null;
+  let joinCb = null;
+  let leaveCb = null;
+  let receiveCb = null;
+  const sent = [];
+  let left = false;
+
+  const mockJoinRoom = (config, roomId) => {
+    capturedConfig = config;
+    capturedRoom = roomId;
+    return {
+      onPeerJoin: (cb) => { joinCb = cb; },
+      onPeerLeave: (cb) => { leaveCb = cb; },
+      makeAction: (name) => {
+        assert.equal(name, 'sa3d');
+        return {
+          send: (data) => sent.push(data),
+          onReceive: (cb) => { receiveCb = cb; },
+        };
+      },
+      leave: () => { left = true; },
+    };
+  };
+
+  const events = [];
+  const transport = await createTrysteroTransport('CLAN-NOVA', {
+    selfId: 'SA3D-HOST0001',
+    joinRoomFn: mockJoinRoom,
+    onPeerJoin: (id, count) => events.push(['join', id, count]),
+    onPeerLeave: (id, count) => events.push(['leave', id, count]),
+    onMessage: (sender, pkt) => events.push(['msg', sender, pkt.t]),
+  });
+
+  assert.equal(transport.mode, 'trystero-nostr');
+  assert.equal(capturedConfig.appId, TRYSTERO_APP_ID);
+  assert.equal(capturedRoom, 'CLAN-NOVA');
+  assert.deepEqual(capturedConfig.relayConfig.urls, [
+    'wss://relay.damus.io',
+    'wss://nos.lol',
+    'wss://relay.snort.social',
+  ]);
+
+  joinCb('peer-xyz');
+  receiveCb({ senderId: 'SA3D-PEER0002', packet: { v: 1, t: 'ping', ts: 123 } }, 'peer-xyz');
+  assert.equal(transport.send({ senderId: 'SA3D-HOST0001', packet: { v: 1, t: 'ping' } }), true);
+  assert.equal(sent.length, 1);
+  leaveCb('peer-xyz');
+  transport.close();
+  assert.equal(left, true);
+  assert.deepEqual(events, [
+    ['join', 'peer-xyz', 1],
+    ['msg', 'SA3D-PEER0002', 'ping'],
+    ['leave', 'peer-xyz', 0],
+  ]);
+});
+
+test('v7.9.0: multiplayer falls back cleanly when async transport fails & formats HUD status', async () => {
+  const statuses = [];
+  const session = createMultiplayerSession({
+    localProfile: { userId: 'SA3D-FALLBACK', username: 'Solo', heroSkin: 'Soldier', clanId: 'NOVA' },
+    onStatusChange: (s) => statuses.push(s),
+    transportFactory: async () => {
+      throw new Error('simulated relay outage');
+    },
+  });
+  session.joinRoom('LOBBY');
+  await new Promise((r) => setTimeout(r, 15));
+  assert.equal(session.getActiveRoom(), 'LOBBY');
+  assert.ok(['broadcast-local', 'offline'].includes(session.getTransportMode()));
+  assert.equal(formatP2pStatus({ mode: 'trystero-nostr', roomId: 'NOVA', peerCount: 1 }).hud, 'P2P: Connected (2 Players)');
+  assert.equal(formatP2pStatus({ mode: 'broadcast-local', roomId: 'NOVA', peerCount: 0 }).hud, 'P2P: Local Fallback (1)');
+  session.leaveRoom();
+  assert.equal(session.getTransportMode(), 'offline');
+});
+
+test('v7.9.0: index.html CSP allows exact 3 Trystero wss relays without wildcards & vendor has zero CDN refs', () => {
+  const html = fs.readFileSync('index.html', 'utf8');
+  const cspMatch = html.match(/content="([^"]*connect-src[^"]*)"/);
+  assert.ok(cspMatch, 'CSP meta tag must exist');
+  const csp = cspMatch[1];
+  for (const relay of TRYSTERO_RELAYS) {
+    assert.ok(csp.includes(relay), `CSP must allowlist ${relay}`);
+  }
+  assert.equal(csp.includes('wss://*'), false, 'CSP must never allow wss://* wildcards');
+
+  const vendorRoot = path.join('vendor', 'trystero');
+  assert.ok(fs.existsSync(path.join(vendorRoot, 'trystero-nostr.js')), 'Vendored Trystero entry must exist');
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (entry.name.endsWith('.js')) {
+        const src = fs.readFileSync(full, 'utf8');
+        for (const cdn of ['esm.sh', 'unpkg.com', 'jsdelivr.net', 'skypack.dev']) {
+          assert.equal(src.includes(cdn), false, `${full} must not reference CDN ${cdn}`);
+        }
+      }
+    }
+  };
+  walk(vendorRoot);
+});

@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three/three.module.js';
-import { createCapeTexture } from './textures.js?v=7.8.0';
+import { createCapeTexture } from './textures.js?v=7.9.0';
 
 function metalMat(color, metalness = 0.78, roughness = 0.26) {
   return new THREE.MeshStandardMaterial({ color, metalness, roughness });

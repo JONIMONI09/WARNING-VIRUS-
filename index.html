@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://api.github.com blob:; font-src 'self'; object-src 'none'; base-uri 'self';">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://api.github.com wss://relay.damus.io wss://nos.lol wss://relay.snort.social blob:; font-src 'self'; object-src 'none'; base-uri 'self';">
   <title>Solaris Arena — 3D Superhero Open-World Sandbox</title>
-  <link rel="stylesheet" href="css/styles.css?v=7.8.0">
+  <link rel="stylesheet" href="css/styles.css?v=7.9.0">
 </head>
 <body>
   <!-- Layer 1: 3D WebGL Canvas -->
@@ -104,6 +104,7 @@
 
       <div class="hud-top-actions">
         <div class="quest-pill wave-pill" id="hud-wave">Wave 1</div>
+        <div class="quest-pill hidden" id="hud-p2p-pill">P2P: Offline</div>
         <div class="quest-pill" id="hud-quest">Defeat 3 Bots (0/3)</div>
         <button id="btn-open-online" type="button" class="hud-btn">Online</button>
         <button id="btn-open-upgrades" type="button" class="hud-btn accent">Upgrades</button>
@@ -320,6 +321,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/main.js?v=7.8.0"></script>
+  <script type="module" src="js/main.js?v=7.9.0"></script>
 </body>
 </html>

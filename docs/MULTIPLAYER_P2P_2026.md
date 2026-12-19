@@ -37,7 +37,7 @@ All external claims below are grounded in live documentation and repository reco
 Solaris Arena 3D currently enforces:
 
 ```text
-default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://api.github.com blob:; font-src 'self'; object-src 'none'; base-uri 'self';
+default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://api.github.com wss://relay.damus.io wss://nos.lol wss://relay.snort.social blob:; font-src 'self'; object-src 'none'; base-uri 'self';
 ```
 
 To integrate online multiplayer **without** weakening `script-src`, `style-src`, or `object-src`:
@@ -97,8 +97,10 @@ js/p2p-adapter.js   -> (Planned Phase 2) Thin transport wrapper for vendored Try
 
 When vendoring a self-hosted Trystero build into `vendor/trystero/`, keep `script-src 'self'` unchanged and add **only** the required explicit WebSocket signaling endpoints to `connect-src`:
 
-- **Default Nostr strategy**: explicit `wss://` Nostr relay URLs returned by `defaultRelayUrls` (never `wss://*`).
-- **Self-hosted `@trystero-p2p/ws-relay`**: only your single relay URL (for example `wss://relay.<your-domain>`).
-- **Supabase/Firebase strategies**: only your project's `wss://` / `https://` endpoint.
-
-The shipped `js/multiplayer.js` module uses zero external CDNs, works out of the box across same-origin tabs via `BroadcastChannel`, enforces `js/p2p-protocol.js` packet validation + rate limiting, and supports auto-join via `?clan=NOVA` or `?room=XXXXXX`.
+- **Vendored Trystero (`v0.27.0`, Nostr strategy)**: locally self-hosted in `vendor/trystero/trystero-nostr.js` (with `@trystero-p2p/core@0.27.0` in `vendor/trystero/core/` and `@noble/secp256k1@3.3.0` in `vendor/trystero/secp256k1.js`). Zero external CDNs and zero bare imports.
+- **Exact `connect-src` WebSocket relays allowlisted in `index.html`** (no `wss://*` wildcards):
+  - `wss://relay.damus.io`
+  - `wss://nos.lol`
+  - `wss://relay.snort.social`
+- **Automatic local fallback**: When WebRTC (`RTCPeerConnection`) is unavailable, offline, or running inside Node unit tests, `js/multiplayer.js` seamlessly falls back to same-origin `BroadcastChannel` (`P2P: Local Fallback`).
+- **Strict packet safety & 3D avatars**: All incoming `hello`, `state`, `action`, `emote`, and `chat` packets pass `validatePacket()` and `createRateLimiter()` in `js/p2p-protocol.js`. Connected remote peers render in the 3D arena with `[CLAN] Username` canvas nameplates, smooth interpolation, attack effects, and full resource disposal on `onPeerLeave`.

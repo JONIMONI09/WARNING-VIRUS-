@@ -15,7 +15,7 @@ import {
   STORY_CHAPTERS,
   VEHICLE_SHOP,
   WEAPON_TIERS,
-} from './config.js?v=7.8.0';
+} from './config.js?v=7.9.0';
 import {
   applyXpGain,
   assignDistinctMissileTargets,
@@ -44,14 +44,14 @@ import {
   isSimulationActive,
   shouldTriggerGroundSlam,
   xpForLevel,
-} from './logic.js?v=7.8.0';
-import { buildWorld } from './world.js?v=7.8.0';
-import { HumanCharacter } from './character.js?v=7.8.0';
-import { ArenaVehicle } from './vehicles.js?v=7.8.0';
-import { installGlobalErrorLogging, logger } from './logger.js?v=7.8.0';
-import { MechanicalPet } from './pets.js?v=7.8.0';
-import { InputController } from './input.js?v=7.8.0';
-import { sfx } from './audio.js?v=7.8.0';
+} from './logic.js?v=7.9.0';
+import { buildWorld } from './world.js?v=7.9.0';
+import { HumanCharacter } from './character.js?v=7.9.0';
+import { ArenaVehicle } from './vehicles.js?v=7.9.0';
+import { installGlobalErrorLogging, logger } from './logger.js?v=7.9.0';
+import { MechanicalPet } from './pets.js?v=7.9.0';
+import { InputController } from './input.js?v=7.9.0';
+import { sfx } from './audio.js?v=7.9.0';
 import {
   USER_PROFILE_STORAGE_KEY,
   buildGitHubSyncUrl,
@@ -60,10 +60,10 @@ import {
   sanitizeNickname,
   validateClanId,
   validateUserId,
-} from './profile.js?v=7.8.0';
-import { fetchOnlineData, getClanMessages, getClanWarRoster, getFriendSummaries } from './onlineData.js?v=7.8.0';
-import { createMultiplayerSession, parseRoomFromSearch } from './multiplayer.js?v=7.8.0';
-import { UpdateWatcher, reloadWithCacheBust } from './updater.js?v=7.8.0';
+} from './profile.js?v=7.9.0';
+import { fetchOnlineData, getClanMessages, getClanWarRoster, getFriendSummaries } from './onlineData.js?v=7.9.0';
+import { createMultiplayerSession, parseRoomFromSearch } from './multiplayer.js?v=7.9.0';
+import { UpdateWatcher, reloadWithCacheBust } from './updater.js?v=7.9.0';
 import {
   MAX_IMPORT_BYTES,
   buildSaveEnvelope,
@@ -72,7 +72,7 @@ import {
   loadGameFromBrowser,
   sanitizeAndMigrateSave,
   saveGameToBrowser,
-} from './storage.js?v=7.8.0';
+} from './storage.js?v=7.9.0';
 
 installGlobalErrorLogging();
 const isDesktopClient = typeof window !== 'undefined'
@@ -121,6 +121,7 @@ const dom = {
   hudLevel: document.getElementById('hud-level'),
   hudShards: document.getElementById('hud-shards'),
   hudWave: document.getElementById('hud-wave'),
+  hudP2pPill: document.getElementById('hud-p2p-pill'),
   hudQuest: document.getElementById('hud-quest'),
   activeCharLabel: document.getElementById('active-char-label'),
   barHp: document.getElementById('bar-hp'),
@@ -1723,6 +1724,7 @@ function triggerUltraAttack() {
   const radius = 15.5;
   state.screenShake = 0.65;
   sfx.playUltra();
+  if (typeof p2pSession !== 'undefined') p2pSession.sendActionTrigger('ultra');
   showEventBanner('ULTRA NOVA BLAST!');
 
   spawnShockwaveRing(hero.position.x, 0.25, hero.position.z, 0xec4899, radius * 1.15, 0.62);
@@ -2845,6 +2847,29 @@ function animate(now) {
   // Resume audio and grant fresh shield whenever resuming from pause!
   sfx.setPaused(false);
   if (!state.primaryHero && hero && hero.isPlayer) state.primaryHero = hero;
+  if (typeof p2pSession !== 'undefined' && p2pSession.getActiveRoom()) {
+    if (hero) {
+      p2pSession.sendLeanState({
+        x: hero.position.x,
+        y: hero.position.y,
+        z: hero.position.z,
+        ry: hero.rotationY || 0,
+        hp: hero.hp,
+        maxHp: hero.maxHp,
+        heroKey: hero.key || 'soldier',
+        inVehicle: Boolean(state.activeVehicle && state.activeVehicle.alive),
+        alive: hero.alive,
+        guards: state.upgrades?.normalBodyguardCount || 0,
+      }, 90);
+    }
+    const lerpAlpha = Math.min(1, dt * 12);
+    for (const entry of remotePeerAvatars.values()) {
+      entry.group.position.x += (entry.targetX - entry.group.position.x) * lerpAlpha;
+      entry.group.position.y += (entry.targetY - entry.group.position.y) * lerpAlpha;
+      entry.group.position.z += (entry.targetZ - entry.group.position.z) * lerpAlpha;
+      entry.group.rotation.y += (entry.targetRy - entry.group.rotation.y) * lerpAlpha;
+    }
+  }
   // Smooth camera follow while driving/flying a vehicle
   if (state.activeVehicle && state.activeVehicle.alive) {
     const vp = state.activeVehicle.position;
@@ -3744,20 +3769,146 @@ function syncProfileRecordFromGame() {
 }
 
 const liveClanChatMessages = [];
+const remotePeerAvatars = new Map();
+
+function buildRemoteNameplateSprite(labelText) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.clearRect(0, 0, 256, 64);
+    ctx.fillStyle = 'rgba(8, 16, 36, 0.82)';
+    ctx.fillRect(8, 12, 240, 40);
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(8, 12, 240, 40);
+    ctx.font = 'bold 20px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#e0f2fe';
+    ctx.fillText(labelText.slice(0, 22), 128, 33);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+  const sprite = new THREE.Sprite(mat);
+  sprite.scale.set(2.9, 0.72, 1);
+  sprite.position.y = 2.45;
+  return { sprite, tex, mat };
+}
+
+function createRemotePeerAvatar(peer) {
+  const group = new THREE.Group();
+  const isCyber = peer.heroKey === 'xbot';
+  const bodyColor = isCyber ? 0xa855f7 : 0x38bdf8;
+
+  const torsoGeo = new THREE.CylinderGeometry(0.32, 0.28, 1.05, 10);
+  const torsoMat = new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.35, metalness: 0.45 });
+  const torso = new THREE.Mesh(torsoGeo, torsoMat);
+  torso.position.y = 1.05;
+  group.add(torso);
+
+  const headGeo = new THREE.SphereGeometry(0.26, 10, 10);
+  const headMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.3, metalness: 0.5 });
+  const head = new THREE.Mesh(headGeo, headMat);
+  head.position.y = 1.82;
+  group.add(head);
+
+  const visorGeo = new THREE.BoxGeometry(0.34, 0.1, 0.2);
+  const visorMat = new THREE.MeshBasicMaterial({ color: isCyber ? 0xf472b6 : 0x22d3ee });
+  const visor = new THREE.Mesh(visorGeo, visorMat);
+  visor.position.set(0, 1.84, 0.18);
+  group.add(visor);
+
+  const ringGeo = new THREE.RingGeometry(0.56, 0.72, 24);
+  ringGeo.rotateX(-Math.PI / 2);
+  const ringMat = new THREE.MeshBasicMaterial({ color: bodyColor, side: THREE.DoubleSide, transparent: true, opacity: 0.78 });
+  const ring = new THREE.Mesh(ringGeo, ringMat);
+  ring.position.y = 0.04;
+  group.add(ring);
+
+  const label = peer.clanId ? `[${peer.clanId}] ${peer.username || 'Pilot'}` : (peer.username || 'Pilot');
+  const plate = buildRemoteNameplateSprite(label);
+  group.add(plate.sprite);
+
+  group.position.set(peer.state?.x || 0, peer.state?.y || 0, peer.state?.z || 0);
+  scene.add(group);
+  return {
+    group,
+    label,
+    plate,
+    disposables: [torsoGeo, torsoMat, headGeo, headMat, visorGeo, visorMat, ringGeo, ringMat],
+    targetX: peer.state?.x || 0,
+    targetY: peer.state?.y || 0,
+    targetZ: peer.state?.z || 0,
+    targetRy: peer.state?.ry || 0,
+  };
+}
+
+function disposeRemotePeerAvatar(peerId) {
+  const entry = remotePeerAvatars.get(peerId);
+  if (!entry) return;
+  scene.remove(entry.group);
+  if (entry.plate) {
+    entry.plate.tex.dispose();
+    entry.plate.mat.dispose();
+  }
+  for (const res of entry.disposables) {
+    if (res && typeof res.dispose === 'function') res.dispose();
+  }
+  remotePeerAvatars.delete(peerId);
+}
+
+function updateP2pStatusUI(status) {
+  if (dom.p2pStatus) {
+    dom.p2pStatus.textContent = status.drawerText;
+  }
+  if (dom.hudP2pPill) {
+    dom.hudP2pPill.textContent = status.hudText;
+    dom.hudP2pPill.classList.toggle('hidden', !status.roomId || status.mode === 'offline');
+  }
+}
+
 const p2pSession = createMultiplayerSession({
   localProfile: onlineProfile,
-  onPeerUpdate: (peer) => {
-    if (dom.p2pStatus) {
-      dom.p2pStatus.textContent = `Room ${p2pSession.getActiveRoom()} · Peers: ${p2pSession.getPeers().length}`;
-    }
-    logger.debug('Multiplayer', `Peer updated: ${peer.username}`);
+  onStatusChange: (status) => {
+    updateP2pStatusUI(status);
   },
-  onPeerLeave: () => {
-    if (dom.p2pStatus && p2pSession.getActiveRoom()) {
-      dom.p2pStatus.textContent = `Room ${p2pSession.getActiveRoom()} · Peers: ${p2pSession.getPeers().length}`;
+  onPeerUpdate: (peer) => {
+    let entry = remotePeerAvatars.get(peer.peerId);
+    const nextLabel = peer.clanId ? `[${peer.clanId}] ${peer.username || 'Pilot'}` : (peer.username || 'Pilot');
+    if (!entry) {
+      entry = createRemotePeerAvatar(peer);
+      remotePeerAvatars.set(peer.peerId, entry);
+    } else if (entry.label !== nextLabel) {
+      entry.group.remove(entry.plate.sprite);
+      entry.plate.tex.dispose();
+      entry.plate.mat.dispose();
+      entry.plate = buildRemoteNameplateSprite(nextLabel);
+      entry.group.add(entry.plate.sprite);
+      entry.label = nextLabel;
     }
+    entry.targetX = peer.state?.x ?? 0;
+    entry.targetY = peer.state?.y ?? 0;
+    entry.targetZ = peer.state?.z ?? 0;
+    entry.targetRy = peer.state?.ry ?? 0;
+    entry.group.visible = peer.alive !== false;
+  },
+  onPeerLeave: (peerId) => {
+    disposeRemotePeerAvatar(peerId);
   },
   onRemoteAction: (peer, pkt) => {
+    const entry = remotePeerAvatars.get(peer.peerId);
+    if (entry) {
+      const p = entry.group.position;
+      if (pkt.action === 'ultra') {
+        spawnShockwaveRing(p.x, 0.35, p.z, 0xa855f7, 8.5, 0.45);
+      } else if (pkt.action === 'missile') {
+        spawnBurst(p.x, p.y + 1.4, p.z, 0xf97316, 12, 8);
+      } else if (pkt.action === 'fire') {
+        spawnBurst(p.x, p.y + 1.3, p.z, 0x38bdf8, 6, 5);
+      }
+    }
     logger.debug('Multiplayer', `Remote ${pkt.t} from ${peer.username}: ${pkt.action || pkt.emote || ''}`);
   },
   onChatMessage: (msg) => {
@@ -4061,10 +4212,8 @@ if (dom.btnP2pJoin) {
   dom.btnP2pJoin.addEventListener('click', () => {
     const code = (dom.inputP2pRoom?.value || onlineProfile.clanId || 'LOBBY').trim().toUpperCase();
     const joined = p2pSession.joinRoom(code);
-    if (dom.p2pStatus) {
-      dom.p2pStatus.textContent = joined
-        ? `Joined ${joined} (local BroadcastChannel ready; peers: ${p2pSession.getPeers().length})`
-        : 'Enter a valid room or clan code.';
+    if (!joined && dom.p2pStatus) {
+      dom.p2pStatus.textContent = 'Enter a valid room or clan code.';
     }
   });
 }

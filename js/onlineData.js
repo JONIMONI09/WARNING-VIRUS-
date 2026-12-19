@@ -4,7 +4,7 @@
  * strict cache-busting (`?t=` + `cache: 'no-store'`) and safe error recovery.
  */
 
-import { logger } from './logger.js?v=7.8.0';
+import { logger } from './logger.js?v=7.9.0';
 
 export const EMPTY_USERS_DB = Object.freeze({ schemaVersion: 1, updatedAt: '', users: {} });
 export const EMPTY_CLANS_DB = Object.freeze({ schemaVersion: 1, updatedAt: '', clans: {} });

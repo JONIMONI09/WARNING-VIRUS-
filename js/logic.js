@@ -6,7 +6,7 @@ import {
   PLAYER_RADIUS,
   STAT_UPGRADES,
   WEAPON_TIERS,
-} from './config.js?v=7.8.0';
+} from './config.js?v=7.9.0';
 
 export function xpForLevel(level) {
   const safeLevel = Math.max(1, Math.floor(level));

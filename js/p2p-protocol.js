@@ -5,7 +5,7 @@
  * Cloudflare Durable Objects). Zero external dependencies; strict CSP safe.
  */
 
-import { sanitizeNickname, validateRoomCode } from './profile.js?v=7.8.0';
+import { sanitizeNickname, validateClanId, validateRoomCode } from './profile.js?v=7.9.0';
 
 export const P2P_PROTOCOL_VERSION = 1;
 export const MAX_CHAT_LENGTH = 160;
@@ -92,7 +92,8 @@ export function validatePacket(raw) {
     const nickname = sanitizeNickname(raw.nickname, 'Pilot');
     const level = Math.round(clampFinite(raw.level, 1, 999, 1));
     const heroKey = raw.heroKey === 'xbot' ? 'xbot' : 'soldier';
-    return { ok: true, packet: { v: P2P_PROTOCOL_VERSION, t: 'hello', ts, nickname, level, heroKey } };
+    const clanId = raw.clanId ? (validateClanId(raw.clanId) || '') : '';
+    return { ok: true, packet: { v: P2P_PROTOCOL_VERSION, t: 'hello', ts, nickname, level, heroKey, clanId } };
   }
 
   if (raw.t === 'state') {
