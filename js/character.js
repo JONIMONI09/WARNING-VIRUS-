@@ -8,9 +8,9 @@ import {
   CHARACTER_CATALOG,
   GRAVITY,
   TURN_SPEED,
-} from './config.js?v=5.1.0';
-import { clampPlayerPosition } from './logic.js?v=5.1.0';
-import { createSuperheroCape, createWeaponMesh } from './weapons.js?v=5.1.0';
+} from './config.js?v=5.2.0';
+import { clampPlayerPosition } from './logic.js?v=5.2.0';
+import { createSuperheroCape, createWeaponMesh } from './weapons.js?v=5.2.0';
 
 const loader = new GLTFLoader();
 const tmpScale = new THREE.Vector3();
@@ -337,6 +337,15 @@ export class HumanCharacter {
     this.playAnimation(clipName, 0.16);
   }
 
+  launch(vx, vy, vz) {
+    this.knockVx = vx;
+    this.knockVz = vz;
+    this.verticalVelocity = Math.max(this.verticalVelocity || 0, vy);
+    this.grounded = false;
+    this.airTumble = 0.75;
+    this.hitFlashTimer = 0.24;
+  }
+
   triggerAttackRecoil() {
     this.attackAnimTimer = 0.18;
   }
@@ -626,6 +635,22 @@ export class HumanCharacter {
           this.playAnimation(this.spec.clips.walk, 0.22);
         }
       }
+    }
+
+    if (!this.grounded || this.position.y > 0.01 || this.verticalVelocity > 0) {
+      this.verticalVelocity -= 24 * dt;
+      this.position.y += this.verticalVelocity * dt;
+      this.model.rotation.x += 7.5 * dt;
+      if (this.position.y <= 0) {
+        this.position.y = 0;
+        this.verticalVelocity = 0;
+        this.grounded = true;
+        this.airTumble = 0;
+        this.model.rotation.x = 0;
+      }
+    } else if (this.model.rotation.x !== 0) {
+      this.model.rotation.x *= Math.max(0, 1 - dt * 10);
+      if (Math.abs(this.model.rotation.x) < 0.02) this.model.rotation.x = 0;
     }
 
     const clamped = clampPlayerPosition(this.position.x, this.position.z, colliders);

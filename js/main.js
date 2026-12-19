@@ -9,11 +9,12 @@ import {
   MAX_ENEMIES,
   MAP_CATALOG,
   MAX_SQUAD_ALLIES,
+  SPAWN_SHIELD_DURATION,
   STAT_UPGRADES,
   STORY_CHAPTERS,
   VEHICLE_SHOP,
   WEAPON_TIERS,
-} from './config.js?v=5.1.0';
+} from './config.js?v=5.2.0';
 import {
   applyXpGain,
   canUnitDamage,
@@ -22,21 +23,22 @@ import {
   computeEscalatingCost,
   computeHeroStats,
   computeMaxShield,
+  computeVehicleRamOutcome,
   computeWaveConfig,
   getUpgradeCost,
   isProjectileBlockedByWorld,
   isSimulationActive,
   shouldTriggerGroundSlam,
   xpForLevel,
-} from './logic.js?v=5.1.0';
-import { buildWorld } from './world.js?v=5.1.0';
-import { HumanCharacter } from './character.js?v=5.1.0';
-import { ArenaVehicle } from './vehicles.js?v=5.1.0';
-import { installGlobalErrorLogging, logger } from './logger.js?v=5.1.0';
-import { MechanicalPet } from './pets.js?v=5.1.0';
-import { InputController } from './input.js?v=5.1.0';
-import { sfx } from './audio.js?v=5.1.0';
-import { UpdateWatcher, reloadWithCacheBust } from './updater.js?v=5.1.0';
+} from './logic.js?v=5.2.0';
+import { buildWorld } from './world.js?v=5.2.0';
+import { HumanCharacter } from './character.js?v=5.2.0';
+import { ArenaVehicle } from './vehicles.js?v=5.2.0';
+import { installGlobalErrorLogging, logger } from './logger.js?v=5.2.0';
+import { MechanicalPet } from './pets.js?v=5.2.0';
+import { InputController } from './input.js?v=5.2.0';
+import { sfx } from './audio.js?v=5.2.0';
+import { UpdateWatcher, reloadWithCacheBust } from './updater.js?v=5.2.0';
 import {
   MAX_IMPORT_BYTES,
   buildSaveEnvelope,
@@ -45,7 +47,7 @@ import {
   loadGameFromBrowser,
   sanitizeAndMigrateSave,
   saveGameToBrowser,
-} from './storage.js?v=5.1.0';
+} from './storage.js?v=5.2.0';
 
 installGlobalErrorLogging();
 logger.info('Boot', `Starting Solaris Arena v${APP_VERSION}`);
@@ -208,6 +210,9 @@ const state = {
   crewLevel: 0,
   shield: 0,
   shieldRegenDelay: 0,
+  spawnShieldTimer: SPAWN_SHIELD_DURATION,
+  vehicleRamCooldown: 0,
+  orbitalStrikes: [],
   missileCooldown: 0,
   vehicles: [],
   activeVehicle: null,
@@ -302,6 +307,19 @@ function spawnShockwaveRing(x, y, z, colorHex, maxScale = 12, duration = 0.48) {
 const tmpMuzzle = new THREE.Vector3();
 const muzzleLight = new THREE.PointLight(0x38bdf8, 0, 10, 2);
 scene.add(muzzleLight);
+
+const spawnShieldBubble = new THREE.Mesh(
+  new THREE.SphereGeometry(1.45, 22, 18),
+  new THREE.MeshBasicMaterial({
+    color: 0x38bdf8,
+    transparent: true,
+    opacity: 0.24,
+    wireframe: false,
+    depthWrite: false,
+  })
+);
+spawnShieldBubble.visible = false;
+scene.add(spawnShieldBubble);
 let muzzleLightTimer = 0;
 
 function buildProjectileGroup(tier, colorHex, isEnemy) {
@@ -457,6 +475,11 @@ function updateQuestDisplay() {
 
 
 function damageHeroWithArmorAndShield(hero, rawDamage, fromX, fromZ) {
+  if (state.spawnShieldTimer > 0) {
+    hero.hitFlashTimer = 0.08;
+    spawnShockwaveRing(hero.position.x, hero.position.y + 0.9, hero.position.z, 0x38bdf8, 2.2, 0.2);
+    return false;
+  }
   const mitigation = computeArmorMitigation(state.upgrades.armor || 0);
   let dmg = Math.max(1, Math.round(rawDamage * (1 - mitigation)));
   state.shieldRegenDelay = 3.2;
@@ -480,7 +503,7 @@ function fireMissileSalvo(shooter, isHero = true) {
   }
 
   const stats = getHeroStats();
-  const count = isHero ? 3 : (shooter.isBoss ? 3 : 1);
+  const count = isHero ? 3 : (shooter.isBoss ? 5 : 1);
   const dmg = isHero
     ? Math.round((48 + (state.upgrades.missile || 0) * 18) * (1 + (state.level - 1) * 0.06))
     : Math.round(18 + state.wave * 3);
@@ -527,6 +550,103 @@ function fireMissileSalvo(shooter, isHero = true) {
   }
 }
 
+function grantSpawnShield(duration = SPAWN_SHIELD_DURATION) {
+  state.spawnShieldTimer = duration;
+  logger.info('Shield', `Granted ${duration.toFixed(1)}s spawn protection shield`);
+  showEventBanner(`SPAWN SHIELD ACTIVE (${duration.toFixed(0)}s)!`);
+}
+
+function spawnOrbitalStrike(targetX, targetZ, damage = 48, radius = 6.2, telegraph = 1.85) {
+  const safeX = Math.max(-(ARENA_HALF_SIZE - 6), Math.min(ARENA_HALF_SIZE - 6, targetX));
+  const safeZ = Math.max(-(ARENA_HALF_SIZE - 6), Math.min(ARENA_HALF_SIZE - 6, targetZ));
+
+  const outerRing = new THREE.Mesh(
+    new THREE.RingGeometry(radius - 0.35, radius, 40),
+    new THREE.MeshBasicMaterial({
+      color: 0xf43f5e,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.92,
+      depthWrite: false,
+    })
+  );
+  outerRing.rotation.x = -Math.PI / 2;
+  outerRing.position.set(safeX, 0.14, safeZ);
+  scene.add(outerRing);
+
+  const innerFill = new THREE.Mesh(
+    new THREE.CircleGeometry(radius, 36),
+    new THREE.MeshBasicMaterial({
+      color: 0xf97316,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.25,
+      depthWrite: false,
+    })
+  );
+  innerFill.rotation.x = -Math.PI / 2;
+  innerFill.position.set(safeX, 0.11, safeZ);
+  innerFill.scale.setScalar(0.05);
+  scene.add(innerFill);
+
+  const missile = new THREE.Group();
+  const body = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.45, 0.65, 3.8, 12),
+    new THREE.MeshBasicMaterial({ color: 0xf43f5e })
+  );
+  const nose = new THREE.Mesh(
+    new THREE.ConeGeometry(0.65, 1.4, 12),
+    new THREE.MeshBasicMaterial({ color: 0xfbbf24 })
+  );
+  nose.rotation.x = Math.PI;
+  nose.position.y = -2.6;
+  missile.add(body, nose);
+  missile.position.set(safeX, 42, safeZ);
+  scene.add(missile);
+
+  state.orbitalStrikes.push({
+    x: safeX,
+    z: safeZ,
+    radius,
+    damage,
+    timer: telegraph,
+    maxTimer: telegraph,
+    outerRing,
+    innerFill,
+    missile,
+  });
+  logger.info('Boss', 'Launched telegraphed giant orbital missile', { x: safeX.toFixed(1), z: safeZ.toFixed(1), telegraph });
+  showEventBanner('WARNING: GIANT MISSILE INCOMING!');
+}
+
+async function bossSummonMinions(boss) {
+  const current = countByTeam('enemy');
+  const spawnCount = Math.min(3, Math.max(0, MAX_ENEMIES - current));
+  if (spawnCount <= 0) return;
+
+  logger.info('Boss', `Summoning ${spawnCount} reinforcement bots`);
+  showEventBanner(`MEGA BOSS SUMMONS ${spawnCount} BOTS!`);
+  spawnShockwaveRing(boss.position.x, 0.2, boss.position.z, 0xa855f7, 11, 0.6);
+
+  for (let i = 0; i < spawnCount; i++) {
+    const angle = (Math.PI * 2 * i) / spawnCount + Math.random() * 0.6;
+    const bx = Math.max(-(ARENA_HALF_SIZE - 8), Math.min(ARENA_HALF_SIZE - 8, boss.position.x + Math.cos(angle) * 6.5));
+    const bz = Math.max(-(ARENA_HALF_SIZE - 8), Math.min(ARENA_HALF_SIZE - 8, boss.position.z + Math.sin(angle) * 6.5));
+    state.npcCounter += 1;
+    const bot = await HumanCharacter.create(i % 2 === 0 ? 'soldier' : 'xbot', {
+      name: `Boss Minion #${state.npcCounter}`,
+      team: 'enemy',
+      maxHp: Math.round(75 + state.wave * 18),
+      weaponId: state.wave >= 3 ? 'ion_cannon' : 'plasma_rifle',
+      x: bx,
+      z: bz,
+    });
+    scene.add(bot.root);
+    state.characters.push(bot);
+    spawnBurst(bx, 1.2, bz, 0xa855f7, 10, 7);
+  }
+}
+
 async function spawnWaveEnemies(waveNum) {
   const cfg = computeWaveConfig(waveNum);
   const currentAlive = countByTeam('enemy');
@@ -560,6 +680,8 @@ async function spawnWaveEnemies(waveNum) {
       z: -32,
     });
     boss.isBoss = true;
+    boss.bossSpecialTimer = 4.0;
+    boss.bossAttackCycle = 0;
     boss.root.scale.setScalar(2.05);
     scene.add(boss.root);
     state.characters.push(boss);
@@ -1136,7 +1258,7 @@ function updateHud() {
   const maxSh = computeMaxShield(state.upgrades.shield || 0);
   const shPct = maxSh > 0 ? Math.max(0, Math.min(100, (state.shield / maxSh) * 100)) : 0;
   if (dom.barShield) dom.barShield.style.width = `${shPct.toFixed(1)}%`;
-  if (dom.hudWave) dom.hudWave.textContent = `Wave ${state.wave}`;
+  if (dom.hudWave) dom.hudWave.textContent = state.spawnShieldTimer > 0 ? `Shield ${state.spawnShieldTimer.toFixed(1)}s` : `Wave ${state.wave}`;
   if (dom.btnMissile) {
     dom.btnMissile.disabled = state.missileCooldown > 0;
     dom.btnMissile.textContent = state.missileCooldown > 0 ? `Missiles ${state.missileCooldown.toFixed(1)}s` : 'Missiles (R)';
@@ -1600,6 +1722,7 @@ dom.menuPickXbot.addEventListener('click', () => {
 });
 dom.btnPlayGame.addEventListener('click', () => {
   state.started = true;
+  grantSpawnShield(SPAWN_SHIELD_DURATION);
   dom.mainMenu.classList.add('hidden');
   const hero = getHero();
   if (hero) {
@@ -1911,8 +2034,23 @@ function animate(now) {
     return;
   }
 
-  // Passive ultra recharge (only while actively playing)
+  // Passive ultra recharge & spawn protection shield tick
   state.ultraEnergy = Math.min(100, state.ultraEnergy + dt * 3.8);
+  if (state.spawnShieldTimer > 0) {
+    state.spawnShieldTimer = Math.max(0, state.spawnShieldTimer - dt);
+  }
+  if (state.vehicleRamCooldown > 0) {
+    state.vehicleRamCooldown = Math.max(0, state.vehicleRamCooldown - dt);
+  }
+  if (hero && state.spawnShieldTimer > 0) {
+    spawnShieldBubble.visible = true;
+    spawnShieldBubble.position.set(hero.position.x, hero.position.y + 1.05, hero.position.z);
+    const pulse = 1 + Math.sin(elapsed * 12) * 0.06;
+    spawnShieldBubble.scale.setScalar(state.activeVehicle ? 2.1 * pulse : pulse);
+    spawnShieldBubble.material.opacity = state.spawnShieldTimer < 1.0 ? 0.14 + Math.sin(elapsed * 22) * 0.1 : 0.24;
+  } else {
+    spawnShieldBubble.visible = false;
+  }
   if (state.missileCooldown > 0) state.missileCooldown = Math.max(0, state.missileCooldown - dt);
   const maxShield = computeMaxShield(state.upgrades.shield || 0);
   if (state.shieldRegenDelay > 0) {
@@ -2000,8 +2138,73 @@ function animate(now) {
         v.position.x += nx * vSpd * dt;
         v.position.z += nz * vSpd * dt;
         const limit = ARENA_HALF_SIZE - 4;
+        const hitWall = Math.abs(v.position.x) > limit || Math.abs(v.position.z) > limit;
         v.position.x = Math.max(-limit, Math.min(limit, v.position.x));
         v.position.z = Math.max(-limit, Math.min(limit, v.position.z));
+
+        if (hitWall && state.vehicleRamCooldown <= 0 && vSpd >= 4.0) {
+          const ram = computeVehicleRamOutcome(vSpd, 'wall');
+          state.vehicleRamCooldown = 0.55;
+          const wrecked = v.takeDamage(ram.selfDamageToVehicle);
+          state.screenShake = Math.max(state.screenShake, 0.35);
+          spawnBurst(v.position.x, 1.0, v.position.z, 0xf97316, 12, 9);
+          sfx.playHit();
+          logger.warn('Vehicle', `Wall ram impact on ${v.name}`, { speed: vSpd.toFixed(1), dmg: ram.selfDamageToVehicle });
+          if (wrecked) {
+            toggleVehicleEntry();
+            showEventBanner(`${v.name.toUpperCase()} WRECKED!`);
+          }
+        }
+
+        if (state.vehicleRamCooldown <= 0 && vSpd >= 4.0) {
+          for (const col of world.colliders) {
+            if (col.active === false) continue;
+            const dCol = Math.hypot(v.position.x - col.x, v.position.z - col.z);
+            if (dCol < (col.r || 1.5) + 2.1) {
+              const ram = computeVehicleRamOutcome(vSpd, 'pillar');
+              state.vehicleRamCooldown = 0.6;
+              const nxP = (v.position.x - col.x) / Math.max(0.01, dCol);
+              const nzP = (v.position.z - col.z) / Math.max(0.01, dCol);
+              v.position.x = col.x + nxP * ((col.r || 1.5) + 2.25);
+              v.position.z = col.z + nzP * ((col.r || 1.5) + 2.25);
+              const wrecked = v.takeDamage(ram.selfDamageToVehicle);
+              state.screenShake = Math.max(state.screenShake, 0.4);
+              spawnBurst(v.position.x, 1.2, v.position.z, 0xfbbf24, 14, 10);
+              sfx.playHit();
+              logger.warn('Vehicle', `Pillar/tower ram impact on ${v.name}`, { speed: vSpd.toFixed(1), dmg: ram.selfDamageToVehicle });
+              if (wrecked) {
+                toggleVehicleEntry();
+                showEventBanner(`${v.name.toUpperCase()} WRECKED!`);
+              }
+              break;
+            }
+          }
+        }
+
+        for (const ch of state.characters) {
+          if (!ch.alive || ch.team !== 'enemy') continue;
+          const dBot = Math.hypot(ch.position.x - v.position.x, ch.position.z - v.position.z);
+          const hitDist = ch.isBoss ? 3.5 : 2.6;
+          if (dBot < hitDist && vSpd >= 3.2) {
+            const ram = computeVehicleRamOutcome(vSpd, ch.isBoss ? 'boss' : 'enemy');
+            const rx = (ch.position.x - v.position.x) / Math.max(0.01, dBot);
+            const rz = (ch.position.z - v.position.z) / Math.max(0.01, dBot);
+            ch.launch(rx * ram.knockbackSpeed, ram.launchVy, rz * ram.knockbackSpeed);
+            const dead = ch.takeDamage(ram.ramDamageToTarget, v.position.x, v.position.z);
+            spawnBurst(ch.position.x, 1.2, ch.position.z, ch.isBoss ? 0xf43f5e : 0x38bdf8, 16, 12);
+            sfx.playSlam();
+            state.screenShake = Math.max(state.screenShake, ch.isBoss ? 0.5 : 0.25);
+            if (ram.selfDamageToVehicle > 0 && state.vehicleRamCooldown <= 0) {
+              state.vehicleRamCooldown = 0.45;
+              const wrecked = v.takeDamage(ram.selfDamageToVehicle);
+              if (wrecked) {
+                toggleVehicleEntry();
+                showEventBanner(`${v.name.toUpperCase()} WRECKED!`);
+              }
+            }
+            if (dead) handleEnemyDefeated(ch);
+          }
+        }
       }
       hero.position.set(v.position.x, v.position.y, v.position.z);
       hero.yaw = v.yaw;
@@ -2140,6 +2343,72 @@ function animate(now) {
     state.petEnergy = state.pet.energy;
   }
 
+  // Telegraphed giant orbital missiles update
+  for (let i = state.orbitalStrikes.length - 1; i >= 0; i--) {
+    const s = state.orbitalStrikes[i];
+    s.timer -= dt;
+    const progress = Math.max(0, Math.min(1, 1 - s.timer / s.maxTimer));
+    s.innerFill.scale.setScalar(0.08 + progress * 0.92);
+    s.outerRing.material.opacity = 0.55 + Math.abs(Math.sin(elapsed * 14)) * 0.4;
+    s.missile.position.y = Math.max(0.8, 42 * (1 - progress));
+
+    if (s.timer <= 0) {
+      scene.remove(s.outerRing);
+      scene.remove(s.innerFill);
+      scene.remove(s.missile);
+      s.outerRing.geometry.dispose();
+      s.outerRing.material.dispose();
+      s.innerFill.geometry.dispose();
+      s.innerFill.material.dispose();
+      s.missile.traverse((o) => {
+        if (o.isMesh) {
+          o.geometry.dispose();
+          o.material.dispose();
+        }
+      });
+      state.orbitalStrikes.splice(i, 1);
+
+      state.screenShake = Math.max(state.screenShake, 0.85);
+      sfx.playUltra();
+      spawnShockwaveRing(s.x, 0.25, s.z, 0xf43f5e, s.radius * 1.4, 0.65);
+      spawnBurst(s.x, 1.5, s.z, 0xf97316, 36, 18);
+
+      if (hero && hero.alive) {
+        const hd = Math.hypot(hero.position.x - s.x, hero.position.z - s.z);
+        if (hd <= s.radius) {
+          const dead = damageHeroWithArmorAndShield(hero, s.damage, s.x, s.z);
+          if (dead) {
+            showEventBanner('HERO REBOOTING...');
+            window.setTimeout(() => {
+              hero.resetPose(0, 0);
+              grantSpawnShield(SPAWN_SHIELD_DURATION);
+              updateHud();
+            }, 1400);
+          }
+        }
+      }
+    }
+  }
+
+  // Mega Titan Boss Multi-Attack State Machine
+  for (const ch of state.characters) {
+    if (!ch.alive || !ch.isBoss || !hero || !hero.alive) continue;
+    ch.bossSpecialTimer = (ch.bossSpecialTimer || 3.5) - dt;
+    if (ch.bossSpecialTimer <= 0) {
+      const cycle = ch.bossAttackCycle % 3;
+      ch.bossAttackCycle += 1;
+      ch.bossSpecialTimer = Math.max(3.6, 5.8 - state.wave * 0.15);
+      if (cycle === 0) {
+        spawnOrbitalStrike(hero.position.x, hero.position.z, 46 + state.wave * 6, 6.2, 1.85);
+      } else if (cycle === 1) {
+        bossSummonMinions(ch).catch((e) => logger.error('Boss', e.message));
+      } else {
+        fireMissileSalvo(ch, false);
+        showEventBanner('MEGA BOSS MISSILE BARRAGE!');
+      }
+    }
+  }
+
   // AI updates
   for (let i = 0; i < state.characters.length; i++) {
     const ch = state.characters[i];
@@ -2256,6 +2525,7 @@ function animate(now) {
             showEventBanner('HERO REBOOTING...');
             window.setTimeout(() => {
               hero.resetPose(0, 0);
+              grantSpawnShield(SPAWN_SHIELD_DURATION);
               updateHud();
             }, 1400);
           } else if (dead) {

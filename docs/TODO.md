@@ -1,5 +1,14 @@
 # Solaris Arena 3D — Project TODO & Audit
 
+## Completed (v5.2.0)
+
+- [x] Add **Vehicle Ramming Physics** (`computeVehicleRamOutcome`): ramming smaller bots deals speed-scaled damage and **launches them flying** (`HumanCharacter.launch()` with gravity & tumble spin)
+- [x] Add **Wall / Pillar / Tower / Boss Impact Damage** to vehicles at speed with recoil sparks, shake, and wreck ejection
+- [x] Increase enemy density (`MAX_ENEMIES = 12`, faster wave scaling)
+- [x] Upgrade **Mega Titan Boss** into a multi-attack state machine: **Minion Summon**, **5-Missile Barrage**, and **Telegraphed Giant Orbital Missile** with expanding ground landing ring countdown
+- [x] Add **3-Second Respawn Spawn Protection Shield** (`SPAWN_SHIELD_DURATION = 3.0`) with glowing cyan energy bubble, HUD countdown, and full damage immunity
+- [x] Stamp all 22 internal ES module imports and `index.html` with `?v=5.2.0`
+
 ## Completed (v5.1.0)
 
 - [x] Fix fatal ES module stale-cache `SyntaxError` (`STORY_CHAPTERS` missing from cached `js/config.js`) by stamping all 22 internal `from './*.js'` imports with `?v=5.1.0`

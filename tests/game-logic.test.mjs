@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { APP_VERSION, ARENA_HALF_SIZE, REPO_SLUG, STORY_CHAPTERS } from '../js/config.js';
+import { APP_VERSION, ARENA_HALF_SIZE, MAX_ENEMIES, REPO_SLUG, SPAWN_SHIELD_DURATION, STORY_CHAPTERS } from '../js/config.js';
 import { logger } from '../js/logger.js';
 import {
   compareSemver,
@@ -17,6 +17,7 @@ import {
   applyXpGain,
   canUnitDamage,
   clampVehicleSpawnPosition,
+  computeVehicleRamOutcome,
   computeHeroStats,
   getUpgradeCost,
   isNewerUpdate,
@@ -324,4 +325,28 @@ test('logger records structured ISO-timestamped entries in ring buffer', () => {
   assert.equal(logs[0].scope, 'TestScope');
   assert.match(logs[0].ts, /^\d{4}-\d{2}-\d{2}T/);
   logger.clear();
+});
+
+test('computeVehicleRamOutcome sends small enemies flying and damages vehicle on walls/boss', () => {
+  const slow = computeVehicleRamOutcome(1.5, 'enemy');
+  assert.equal(slow.ramDamageToTarget, 0);
+  assert.equal(slow.selfDamageToVehicle, 0);
+
+  const botHit = computeVehicleRamOutcome(14, 'enemy');
+  assert.ok(botHit.ramDamageToTarget > 60);
+  assert.ok(botHit.launchVy > 10);
+  assert.ok(botHit.knockbackSpeed > 20);
+
+  const wallHit = computeVehicleRamOutcome(14, 'wall');
+  assert.ok(wallHit.selfDamageToVehicle > 30);
+  assert.equal(wallHit.heavyImpact, true);
+
+  const bossHit = computeVehicleRamOutcome(14, 'boss');
+  assert.ok(bossHit.selfDamageToVehicle > 25);
+  assert.ok(bossHit.launchVy < botHit.launchVy);
+});
+
+test('v5.2.0 enemy density and 3s respawn spawn protection shield invariants', () => {
+  assert.ok(MAX_ENEMIES >= 12);
+  assert.equal(SPAWN_SHIELD_DURATION, 3.0);
 });

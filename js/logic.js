@@ -6,7 +6,7 @@ import {
   PLAYER_RADIUS,
   STAT_UPGRADES,
   WEAPON_TIERS,
-} from './config.js?v=5.1.0';
+} from './config.js?v=5.2.0';
 
 export function xpForLevel(level) {
   const safeLevel = Math.max(1, Math.floor(level));
@@ -167,7 +167,7 @@ export function compareSemver(a, b) {
 export function computeWaveConfig(waveNumber) {
   const wave = Math.max(1, Math.floor(Number(waveNumber) || 1));
   const hasBoss = wave % 3 === 0;
-  const enemyCount = Math.min(10, 3 + Math.floor((wave - 1) * 0.8));
+  const enemyCount = Math.min(12, 4 + Math.floor((wave - 1) * 1.1));
   const enemyHp = Math.round(90 + (wave - 1) * 28);
   const enemyDamage = Math.round(10 + (wave - 1) * 2.6);
   const bossHp = Math.round(420 + wave * 120);
@@ -205,4 +205,44 @@ export function clampVehicleSpawnPosition(x, z, colliders = [], halfSize = ARENA
   const clampedX = Math.max(-safeHalf, Math.min(safeHalf, Number.isFinite(x) ? x : 0));
   const clampedZ = Math.max(-safeHalf, Math.min(safeHalf, Number.isFinite(z) ? z : 0));
   return resolveCircleCollisions(clampedX, clampedZ, 2.2, colliders, safeHalf);
+}
+
+export function computeVehicleRamOutcome(vehicleSpeed, targetType = 'enemy') {
+  const spd = Math.max(0, Number(vehicleSpeed) || 0);
+  if (spd < 3.2) {
+    return {
+      ramDamageToTarget: 0,
+      selfDamageToVehicle: 0,
+      knockbackSpeed: 0,
+      launchVy: 0,
+      heavyImpact: false,
+    };
+  }
+  const intensity = Math.min(2.2, spd / 11);
+  if (targetType === 'wall' || targetType === 'pillar' || targetType === 'tower') {
+    return {
+      ramDamageToTarget: Math.round(28 * intensity),
+      selfDamageToVehicle: Math.round(14 + 22 * intensity),
+      knockbackSpeed: 0,
+      launchVy: 0,
+      heavyImpact: spd >= 8.5,
+    };
+  }
+  if (targetType === 'boss') {
+    return {
+      ramDamageToTarget: Math.round(35 + 28 * intensity),
+      selfDamageToVehicle: Math.round(16 + 18 * intensity),
+      knockbackSpeed: 7 + 5 * intensity,
+      launchVy: 3.5,
+      heavyImpact: true,
+    };
+  }
+  // Regular smaller bots get slammed and sent flying!
+  return {
+    ramDamageToTarget: Math.round(48 + 42 * intensity),
+    selfDamageToVehicle: Math.round(Math.max(0, (intensity - 1.1) * 4)),
+    knockbackSpeed: 15 + 11 * intensity,
+    launchVy: 9.5 + 4.5 * intensity,
+    heavyImpact: spd >= 7,
+  };
 }
