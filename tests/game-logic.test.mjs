@@ -1,12 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { REPO_SLUG } from '../js/config.js';
 import {
   applyXpGain,
+  canUnitDamage,
   computeHeroStats,
   getUpgradeCost,
   isNewerUpdate,
   isNewerVersionManifest,
+  isSimulationActive,
   resolveCircleCollisions,
+  shouldTriggerGroundSlam,
   xpForLevel,
 } from '../js/logic.js';
 
@@ -55,6 +59,30 @@ test('resolveCircleCollisions clamps bounds and pushes out of pillars', () => {
   assert.ok(Math.hypot(pushed.x, pushed.z) >= 1.59);
 });
 
+test('isSimulationActive pauses gameplay in Main Menu, Upgrades, and Dialogue', () => {
+  assert.equal(isSimulationActive({ started: false, upgradeOpen: false, dialogueOpen: false }), false);
+  assert.equal(isSimulationActive({ started: true, upgradeOpen: true, dialogueOpen: false }), false);
+  assert.equal(isSimulationActive({ started: true, upgradeOpen: false, dialogueOpen: true }), false);
+  assert.equal(isSimulationActive({ started: true, upgradeOpen: false, dialogueOpen: false }), true);
+});
+
+test('shouldTriggerGroundSlam respects height threshold', () => {
+  assert.equal(shouldTriggerGroundSlam(2.0), false);
+  assert.equal(shouldTriggerGroundSlam(4.2), true);
+  assert.equal(shouldTriggerGroundSlam(12.5), true);
+  assert.equal(shouldTriggerGroundSlam(NaN), false);
+});
+
+test('canUnitDamage enforces team rules and protects mentor', () => {
+  assert.equal(canUnitDamage('hero', 'enemy'), true);
+  assert.equal(canUnitDamage('ally', 'enemy'), true);
+  assert.equal(canUnitDamage('enemy', 'hero'), true);
+  assert.equal(canUnitDamage('enemy', 'ally'), true);
+  assert.equal(canUnitDamage('hero', 'ally'), false);
+  assert.equal(canUnitDamage('enemy', 'mentor'), false);
+  assert.equal(canUnitDamage('hero', 'mentor'), false);
+});
+
 test('isNewerUpdate only triggers on green CI newer than build timestamp', () => {
   assert.equal(
     isNewerUpdate('2026-12-19T13:00:00Z', '2026-12-19T13:05:00Z', 'success'),
@@ -85,4 +113,9 @@ test('isNewerVersionManifest detects newer build timestamp', () => {
     ),
     false
   );
+});
+
+test('REPO_SLUG uses clean renamed repository slug without legacy naming', () => {
+  assert.equal(REPO_SLUG, 'JONIMONI09/solaris-arena-3d');
+  assert.equal(/virus/i.test(REPO_SLUG), false);
 });

@@ -11,8 +11,11 @@ import {
 } from './config.js';
 import {
   applyXpGain,
+  canUnitDamage,
   computeHeroStats,
   getUpgradeCost,
+  isSimulationActive,
+  shouldTriggerGroundSlam,
   xpForLevel,
 } from './logic.js';
 import { buildWorld } from './world.js';
@@ -732,6 +735,13 @@ dom.menuPickXbot.addEventListener('click', () => {
 dom.btnPlayGame.addEventListener('click', () => {
   state.started = true;
   dom.mainMenu.classList.add('hidden');
+  const hero = getHero();
+  if (hero) {
+    camera.position.set(hero.position.x, hero.position.y + 4.8, hero.position.z + 9.2);
+    controls.target.set(hero.position.x, hero.position.y + 1.4, hero.position.z);
+    state.lastTargetPos.copy(hero.position);
+    controls.update();
+  }
   sfx.playJump(false);
 });
 dom.btnMenuUpgrades.addEventListener('click', () => {
@@ -834,6 +844,12 @@ window.__APP_DEBUG__ = {
     enemies: countByTeam('enemy'),
     graphics: world.getGraphicsPreset(),
     lighting: world.getLightingMode(),
+    started: state.started,
+    simulationActive: isSimulationActive({
+      started: state.started,
+      upgradeOpen: !dom.upgradeDrawer.classList.contains('hidden'),
+      dialogueOpen: !dom.dialogueCard.classList.contains('hidden'),
+    }),
   }),
 };
 
@@ -919,7 +935,35 @@ function animate(now) {
   const hero = getHero();
   const stats = getHeroStats();
 
-  // Passive ultra recharge
+  const simActive = isSimulationActive({
+    started: state.started,
+    upgradeOpen: !dom.upgradeDrawer.classList.contains('hidden'),
+    dialogueOpen: !dom.dialogueCard.classList.contains('hidden'),
+  });
+
+  if (!simActive) {
+    // Keep hero showcase alive in background WITHOUT running combat, AI shooting, or damage!
+    if (hero) {
+      hero.playAnimation(hero.spec.clips.idle, 0.15);
+      hero.mixer.update(dt);
+      hero._updateSharedVisuals(dt, elapsed, camera);
+      if (!state.started) {
+        const orbitAngle = elapsed * 0.28;
+        camera.position.set(
+          hero.position.x + Math.sin(orbitAngle) * 7.8,
+          hero.position.y + 3.2,
+          hero.position.z + Math.cos(orbitAngle) * 7.8
+        );
+        controls.target.set(hero.position.x, hero.position.y + 1.25, hero.position.z);
+      }
+    }
+    world.update(dt, elapsed);
+    controls.update();
+    renderer.render(scene, camera);
+    return;
+  }
+
+  // Passive ultra recharge (only while actively playing)
   state.ultraEnergy = Math.min(100, state.ultraEnergy + dt * 3.8);
 
   if (hero && hero.alive) {
@@ -964,7 +1008,7 @@ function animate(now) {
       }
     }
 
-    if (motion.slammed) {
+    if (motion.slammed && shouldTriggerGroundSlam(4.2, 4.2)) {
       sfx.playSlam();
       state.screenShake = 0.4;
       spawnShockwaveRing(hero.position.x, 0.15, hero.position.z, 0x22c55e, 9.5, 0.45);
@@ -1063,9 +1107,7 @@ function animate(now) {
     if (!remove) {
       for (const ch of state.characters) {
         if (!ch.alive) continue;
-        const hit =
-          (p.team === 'enemy' && (ch.team === 'hero' || ch.team === 'ally')) ||
-          (p.team !== 'enemy' && ch.team === 'enemy');
+        const hit = canUnitDamage(p.team, ch.team);
         if (!hit) continue;
 
         const d = Math.hypot(

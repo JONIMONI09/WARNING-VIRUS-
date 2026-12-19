@@ -59,17 +59,31 @@ export class HumanCharacter {
       if (node.isMesh) {
         node.castShadow = true;
         node.receiveShadow = true;
+        // Prevent disappearing Mixamo SkinnedMeshes when bone poses exit bind-pose bounds
+        node.frustumCulled = false;
         if (node.material) {
           // Clone material per character so hit flashes & team tints don't leak across characters
           node.material = node.material.clone();
           node.material.depthWrite = true;
-          if (this.team === 'enemy' && node.material.color) {
-            node.material.color.lerp(new THREE.Color(0xef4444), 0.38);
-          } else if (this.team === 'ally' && node.material.color) {
-            node.material.color.lerp(new THREE.Color(0x22c55e), 0.25);
-          } else if (this.team === 'mentor' && node.material.color) {
-            node.material.color.lerp(new THREE.Color(0xfbbf24), 0.32);
+          node.material.side = THREE.DoubleSide;
+          if (node.material.map) {
+            node.material.map.colorSpace = THREE.SRGBColorSpace;
+            node.material.map.needsUpdate = true;
           }
+          if (typeof node.material.metalness === 'number') {
+            node.material.metalness = Math.min(node.material.metalness, 0.45);
+          }
+          if (typeof node.material.roughness === 'number') {
+            node.material.roughness = Math.max(node.material.roughness, 0.42);
+          }
+          if (this.team === 'enemy' && node.material.color) {
+            node.material.color.lerp(new THREE.Color(0xef4444), 0.42);
+          } else if (this.team === 'ally' && node.material.color) {
+            node.material.color.lerp(new THREE.Color(0x22c55e), 0.28);
+          } else if (this.team === 'mentor' && node.material.color) {
+            node.material.color.lerp(new THREE.Color(0xfbbf24), 0.35);
+          }
+          node.material.needsUpdate = true;
           this.materials.push(node.material);
         }
       }

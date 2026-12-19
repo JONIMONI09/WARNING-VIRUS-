@@ -120,3 +120,20 @@ export function isNewerVersionManifest(localManifest, remoteManifest) {
       remoteManifest.version !== localManifest.version
   );
 }
+
+export function isSimulationActive({ started = false, upgradeOpen = false, dialogueOpen = false } = {}) {
+  return Boolean(started) && !upgradeOpen && !dialogueOpen;
+}
+
+export function shouldTriggerGroundSlam(peakHeight, threshold = 4.2) {
+  return Number.isFinite(peakHeight) && peakHeight >= threshold;
+}
+
+export function canUnitDamage(attackerTeam, targetTeam) {
+  if (!attackerTeam || !targetTeam) return false;
+  if (targetTeam === 'mentor') return false;
+  if (attackerTeam === 'enemy') {
+    return targetTeam === 'hero' || targetTeam === 'ally';
+  }
+  return targetTeam === 'enemy';
+}

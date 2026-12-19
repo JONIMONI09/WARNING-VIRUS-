@@ -9,7 +9,7 @@ export const MAX_SQUAD_ALLIES = 5;
 export const MAX_ENEMIES = 6;
 export const MAX_ACTIVE_CRYSTALS = 12;
 
-export const REPO_SLUG = 'JONIMONI09/WARNING-VIRUS-';
+export const REPO_SLUG = 'JONIMONI09/solaris-arena-3d';
 
 export const GRAPHICS_PRESETS = {
   low: {
