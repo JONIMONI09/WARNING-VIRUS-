@@ -129,3 +129,10 @@
 - [x] Fix vehicle exit position using `clampVehicleSpawnPosition()`, smooth vehicle camera follow, and explicit `occupant` lock
 - [x] Make Medkit (`btnBuyHeal`) heal all allies & bodyguards with green pulse rings and visual cyan damage-share rings
 - [x] Add **Giant Bomber + 4 Escort Jets Airstrike** (15,000 Shards) and **Pet Auto-Feed** toggle (250 Shards)
+
+## v7.5.0 — 12-Bodyguard System (6 Rocket + 6 Elite), +1.2% Power/Guard & Prestige Mastery
+- [x] Expand Bodyguard Shop to **6 Rocket Bodyguards** (outer 11.4m ring) + **6 Elite Normal Bodyguards** (inner 7.8m ring) = **12 total**
+- [x] Add `+1.2%` Hero Power bonus per active bodyguard (`+14.4%` at 12/12 base)
+- [x] Share Spawn Shield immunity (`state.spawnShieldTimer > 0`) with all 12 bodyguards
+- [x] Unlock brutally expensive **Bodyguard Mastery** (`120,000 * 2.35^lvl` Shards) when both 6/6 tracks are maxed
+- [x] Document architecture and scaling formulas in `docs/BODYGUARDS.md`

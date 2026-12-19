@@ -15,13 +15,14 @@ import {
   STORY_CHAPTERS,
   VEHICLE_SHOP,
   WEAPON_TIERS,
-} from './config.js?v=7.4.0';
+} from './config.js?v=7.5.0';
 import {
   applyXpGain,
   assignDistinctMissileTargets,
   canUnitDamage,
   clampVehicleSpawnPosition,
   computeBodyguardBenefit,
+  computeBodyguardMasteryCost,
   computeDaemonSpreadChance,
   computeMoneyGain,
   computeScaledEnemyStats,
@@ -41,15 +42,15 @@ import {
   isSimulationActive,
   shouldTriggerGroundSlam,
   xpForLevel,
-} from './logic.js?v=7.4.0';
-import { buildWorld } from './world.js?v=7.4.0';
-import { HumanCharacter } from './character.js?v=7.4.0';
-import { ArenaVehicle } from './vehicles.js?v=7.4.0';
-import { installGlobalErrorLogging, logger } from './logger.js?v=7.4.0';
-import { MechanicalPet } from './pets.js?v=7.4.0';
-import { InputController } from './input.js?v=7.4.0';
-import { sfx } from './audio.js?v=7.4.0';
-import { UpdateWatcher, reloadWithCacheBust } from './updater.js?v=7.4.0';
+} from './logic.js?v=7.5.0';
+import { buildWorld } from './world.js?v=7.5.0';
+import { HumanCharacter } from './character.js?v=7.5.0';
+import { ArenaVehicle } from './vehicles.js?v=7.5.0';
+import { installGlobalErrorLogging, logger } from './logger.js?v=7.5.0';
+import { MechanicalPet } from './pets.js?v=7.5.0';
+import { InputController } from './input.js?v=7.5.0';
+import { sfx } from './audio.js?v=7.5.0';
+import { UpdateWatcher, reloadWithCacheBust } from './updater.js?v=7.5.0';
 import {
   MAX_IMPORT_BYTES,
   buildSaveEnvelope,
@@ -58,7 +59,7 @@ import {
   loadGameFromBrowser,
   sanitizeAndMigrateSave,
   saveGameToBrowser,
-} from './storage.js?v=7.4.0';
+} from './storage.js?v=7.5.0';
 
 installGlobalErrorLogging();
 const isDesktopClient = typeof window !== 'undefined'
@@ -234,6 +235,8 @@ const state = {
   waveKills: 0,
   crewLevel: 0,
   bodyguardCount: 0,
+  normalBodyguardCount: 0,
+  bodyguardMasteryLevel: 0,
   bodyguards: [],
   shield: 0,
   shieldRegenDelay: 0,
@@ -361,7 +364,14 @@ function infectWithDaemon(target) {
 }
 
 function getHeroStats() {
-  return computeHeroStats(state.level, state.upgrades, state.weaponTier);
+  const base = computeHeroStats(state.level, state.upgrades, state.weaponTier);
+  const activeBg = state.bodyguards.filter((bg) => bg.alive).length;
+  const ben = computeBodyguardBenefit(activeBg, state.bodyguardMasteryLevel || 0);
+  if (ben.powerBonusRatio > 0) {
+    base.damage = Math.round(base.damage * (1 + ben.powerBonusRatio));
+    base.ultraDamage = Math.round(base.ultraDamage * (1 + ben.powerBonusRatio));
+  }
+  return base;
 }
 
 function countByTeam(team) {
@@ -1138,30 +1148,41 @@ function updateStoryTutorial() {
   }
 }
 
-async function spawnBodyguardBot() {
+async function spawnBodyguardBot(role = 'rocket') {
+  const isNormal = role === 'normal';
+  const sameRole = state.bodyguards.filter((b) => (b.guardRole || 'rocket') === role);
+  const roleIdx = sameRole.length;
+  const ringDist = isNormal ? 7.8 : 11.4;
+  const angle = (roleIdx / 6) * Math.PI * 2;
   const hero = getHero();
   const safe = findSafeSpawnPosition(
-    (hero ? hero.position.x : 0) + (Math.random() - 0.5) * 8,
-    (hero ? hero.position.z : 0) + (Math.random() - 0.5) * 8,
+    (hero ? hero.position.x : 0) + Math.cos(angle) * ringDist,
+    (hero ? hero.position.z : 0) + Math.sin(angle) * ringDist,
     world.colliders,
     ARENA_HALF_SIZE
   );
-  const idx = state.bodyguards.length + 1;
-  const bg = await HumanCharacter.create(idx % 2 === 0 ? 'soldier' : 'xbot', {
-    name: `Bodyguard #${idx}`,
+  const mastery = state.bodyguardMasteryLevel || 0;
+  const ben = computeBodyguardBenefit(state.bodyguards.length + 1, mastery);
+  const label = isNormal ? `Guard #${roleIdx + 1}` : `Rocket Guard #${roleIdx + 1}`;
+  const bg = await HumanCharacter.create(isNormal ? 'soldier' : 'xbot', {
+    name: label,
     team: 'ally',
-    maxHp: 220 + idx * 45,
-    weaponId: 'ion_cannon',
+    maxHp: Math.round((isNormal ? 320 : 260) + roleIdx * 45 + mastery * 220),
+    weaponId: isNormal ? 'void_sovereign' : 'ion_cannon',
     x: safe.x,
     z: safe.z,
   });
   bg.isBodyguard = true;
-  bg.guardSlot = idx - 1;
-  bg.rocketTimer = 1.4;
+  bg.guardRole = role;
+  bg.guardSlot = roleIdx;
+  bg.bgLives = ben.extraLives;
+  bg.bgMaxShield = ben.bonusShield + (state.upgrades.shield || 0) * 35;
+  bg.bgShield = bg.bgMaxShield;
+  bg.rocketTimer = isNormal ? 9999 : 1.4;
   scene.add(bg.root);
   state.characters.push(bg);
   state.bodyguards.push(bg);
-  logger.info('Bodyguard', `Recruited ${bg.name}`, { total: state.bodyguards.length });
+  logger.info('Bodyguard', `Recruited ${bg.name}`, { role, total: state.bodyguards.length, mastery });
 }
 
 function renderMissileShellShop() {
@@ -1216,46 +1237,103 @@ function renderMissileShellShop() {
 function renderBodyguardShop() {
   if (!dom.bodyguardShopList) return;
   dom.bodyguardShopList.textContent = '';
-  const maxGuards = 6;
-  const cur = state.bodyguards.length;
-  const cost = Math.round(2500 * Math.pow(2.4, cur));
+  const maxEach = 6;
+  const curRocket = state.bodyguards.filter((b) => (b.guardRole || 'rocket') === 'rocket').length;
+  const curNormal = state.bodyguards.filter((b) => b.guardRole === 'normal').length;
+  const totalGuards = curRocket + curNormal;
+  const mastery = state.bodyguardMasteryLevel || 0;
+  const ben = computeBodyguardBenefit(totalGuards, mastery);
 
-  const row = document.createElement('div');
-  row.className = 'upgrade-item';
-  const info = document.createElement('div');
-  info.className = 'upgrade-info';
-  const name = document.createElement('div');
-  name.className = 'upgrade-name';
-  name.textContent = `Rocket Bodyguard (${cur}/${maxGuards})`;
-  const desc = document.createElement('div');
-  desc.className = 'upgrade-desc';
-  const ben = computeBodyguardBenefit(cur);
-  desc.textContent = `Fires rockets, heals +${ben.healPerSecond.toFixed(1)} HP/s & shares ${Math.round(ben.damageShareRatio * 100)}% DMG.`;
-  info.append(name, desc);
+  const mkRow = (title, detail, btnText, disabled, onClick) => {
+    const row = document.createElement('div');
+    row.className = 'upgrade-item';
+    const info = document.createElement('div');
+    info.className = 'upgrade-info';
+    const n = document.createElement('div');
+    n.className = 'upgrade-name';
+    n.textContent = title;
+    const d = document.createElement('div');
+    d.className = 'upgrade-desc';
+    d.textContent = detail;
+    info.append(n, d);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'upgrade-buy-btn';
+    btn.textContent = btnText;
+    btn.disabled = disabled;
+    if (onClick && !disabled) btn.addEventListener('click', onClick);
+    row.append(info, btn);
+    dom.bodyguardShopList.appendChild(row);
+  };
 
-  const btn = document.createElement('button');
-  btn.type = 'button';
-  btn.className = 'upgrade-buy-btn';
-  if (cur >= maxGuards) {
-    btn.textContent = 'MAX';
-    btn.disabled = true;
-  } else {
-    btn.textContent = `${cost} Shards`;
-    btn.disabled = state.shards < cost;
-    btn.addEventListener('click', async () => {
-      if (state.shards < cost) return;
-      state.shards -= cost;
-      state.bodyguardCount = cur + 1;
-      await spawnBodyguardBot();
+  // Summary power row
+  const rCost = Math.round(2500 * Math.pow(2.4, curRocket));
+  mkRow(
+    `Rocket Bodyguards (${curRocket}/${maxEach})`,
+    `Outer ring (11.4m). Fires rockets, heals & shares DMG. Active Squad: ${totalGuards}/12 (+${(ben.powerBonusRatio * 100).toFixed(1)}% Power).`,
+    curRocket >= maxEach ? 'MAX' : `${rCost.toLocaleString()} Shards`,
+    curRocket >= maxEach || state.shards < rCost,
+    async () => {
+      if (state.shards < rCost) return;
+      state.shards -= rCost;
+      state.bodyguardCount = curRocket + 1;
+      await spawnBodyguardBot('rocket');
       sfx.playUpgrade();
-      showEventBanner(`BODYGUARD #${cur + 1} DEPLOYED!`);
+      showEventBanner(`ROCKET BODYGUARD #${curRocket + 1} DEPLOYED!`);
       renderBodyguardShop();
       updateHud();
       scheduleAutoSave();
-    });
+    }
+  );
+
+  const nCost = Math.round(2200 * Math.pow(2.35, curNormal));
+  mkRow(
+    `Elite Bodyguards (${curNormal}/${maxEach})`,
+    `Inner ring (7.8m). Heavy weapons, heals +${ben.healPerSecond.toFixed(1)} HP/s & shares ${Math.round(ben.damageShareRatio * 100)}% DMG.`,
+    curNormal >= maxEach ? 'MAX' : `${nCost.toLocaleString()} Shards`,
+    curNormal >= maxEach || state.shards < nCost,
+    async () => {
+      if (state.shards < nCost) return;
+      state.shards -= nCost;
+      state.normalBodyguardCount = curNormal + 1;
+      await spawnBodyguardBot('normal');
+      sfx.playUpgrade();
+      showEventBanner(`ELITE BODYGUARD #${curNormal + 1} DEPLOYED!`);
+      renderBodyguardShop();
+      updateHud();
+      scheduleAutoSave();
+    }
+  );
+
+  // Brutally expensive Prestige Mastery unlocked ONLY when BOTH are 6/6 (12/12 total)!
+  if (curRocket >= maxEach && curNormal >= maxEach) {
+    const mCost = computeBodyguardMasteryCost(mastery);
+    mkRow(
+      `Bodyguard Mastery (Lv ${mastery})`,
+      `ALL 12 GUARDS: +1 Life (${ben.extraLives}), +120 Shield, +220 HP, faster heal & +0.5% Power/guard.`,
+      `${mCost.toLocaleString()} Shards`,
+      state.shards < mCost,
+      () => {
+        if (state.shards < mCost) return;
+        state.shards -= mCost;
+        state.bodyguardMasteryLevel = mastery + 1;
+        const nb = computeBodyguardBenefit(totalGuards, state.bodyguardMasteryLevel);
+        for (const bg of state.bodyguards) {
+          bg.bgLives = nb.extraLives;
+          bg.bgMaxShield = nb.bonusShield + (state.upgrades.shield || 0) * 35;
+          bg.bgShield = bg.bgMaxShield;
+          bg.maxHp += 220;
+          bg.heal(bg.maxHp);
+          spawnShockwaveRing(bg.position.x, 0.3, bg.position.z, 0xfbbf24, 3.0, 0.45);
+        }
+        sfx.playLevelUp();
+        showEventBanner(`BODYGUARD MASTERY LV ${state.bodyguardMasteryLevel}!`);
+        renderBodyguardShop();
+        updateHud();
+        scheduleAutoSave();
+      }
+    );
   }
-  row.append(info, btn);
-  dom.bodyguardShopList.appendChild(row);
 }
 
 function applyUpgradeSearchFilter() {
@@ -3089,8 +3167,9 @@ function animate(now) {
 
     for (let i = 0; i < activeGuards.length; i++) {
       const bg = activeGuards[i];
-      // Keep generous safe ring spacing (6.8m on foot, 9.2m in vehicle)
-      const radius = state.activeVehicle ? 9.2 : 6.8;
+      // Two spacious concentric rings so 12 guards never crowd or trap the player
+      const isNormalBg = bg.guardRole === 'normal';
+      const radius = state.activeVehicle ? (isNormalBg ? 9.4 : 13.0) : (isNormalBg ? 7.8 : 11.4);
       const slotAng = elapsed * 0.45 + (Math.PI * 2 * i) / Math.max(1, activeGuards.length);
       const gx = hero.position.x + Math.cos(slotAng) * radius;
       const gz = hero.position.z + Math.sin(slotAng) * radius;
@@ -3420,7 +3499,7 @@ function animate(now) {
             ch.charmedTimer = Math.max(0.25, (ch.charmedTimer || 2.0) - 1.1);
             spawnBurst(ch.position.x, 1.3, ch.position.z, 0xe11d48, 8, 6);
           } else {
-            dead = ch === hero ? damageHeroWithArmorAndShield(ch, finalDmg, p.mesh.position.x, p.mesh.position.z) : ch.takeDamage(finalDmg, p.mesh.position.x, p.mesh.position.z);
+            if (ch.isBodyguard && state.spawnShieldTimer > 0) { dead = false; spawnShockwaveRing(ch.position.x, ch.position.y + 0.8, ch.position.z, 0x38bdf8, 1.8, 0.2); } else { dead = ch === hero ? damageHeroWithArmorAndShield(ch, finalDmg, p.mesh.position.x, p.mesh.position.z) : ch.takeDamage(finalDmg, p.mesh.position.x, p.mesh.position.z); }
             if (p.fromHero && hero && hero.alive && state.weaponTier === 6) {
               hero.heal(Math.max(6, Math.round(finalDmg * 0.28)));
             }

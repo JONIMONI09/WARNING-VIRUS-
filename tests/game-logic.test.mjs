@@ -386,7 +386,7 @@ test('computeMoneyGain and computeBodyguardBenefit scale properly', () => {
   assert.equal(computeMoneyGain(100, 2, 4, 0.01), 225);
   const bg2 = computeBodyguardBenefit(2);
   assert.equal(bg2.healPerSecond, 7);
-  assert.ok(bg2.damageShareRatio > 0.3);
+  assert.ok(bg2.damageShareRatio > 0.12);
 });
 
 test('v6.0.0 includes OP Tier 5/6 weapons and raised squad cap', () => {
@@ -598,4 +598,26 @@ test('v7.4.0 mainMenuOpen pauses game, caps bosses at 2, protects hero shield, r
   assert.match(mainSrc, /function callAirstrikeBomberFleet\(/);
   assert.match(mainSrc, /autoFeedPet/);
   assert.match(mainSrc, /bgLives/);
+});
+
+test('v7.5.0 12-bodyguard system (6 rocket + 6 elite), +1.2% power/guard, spawn shield sharing & mastery scaling', async () => {
+  const { computeBodyguardBenefit, computeBodyguardMasteryCost } = await import('../js/logic.js');
+  const b12 = computeBodyguardBenefit(12, 0);
+  assert.ok(Math.abs(b12.powerBonusRatio - 0.144) < 1e-6);
+  assert.equal(b12.extraLives, 2);
+
+  const b12m = computeBodyguardBenefit(12, 2);
+  assert.ok(b12m.powerBonusRatio > b12.powerBonusRatio);
+  assert.equal(b12m.extraLives, 4);
+  assert.ok(b12m.bonusShield > b12.bonusShield);
+
+  assert.equal(computeBodyguardMasteryCost(0), 120000);
+  assert.ok(computeBodyguardMasteryCost(1) > 280000);
+  assert.ok(computeBodyguardMasteryCost(2) > 660000);
+
+  const mainSrc = readFileSync(resolve(process.cwd(), 'js/main.js'), 'utf8');
+  assert.match(mainSrc, /Elite Bodyguards/);
+  assert.match(mainSrc, /Rocket Bodyguards/);
+  assert.match(mainSrc, /Bodyguard Mastery/);
+  assert.match(mainSrc, /ch\.isBodyguard && state\.spawnShieldTimer > 0/);
 });

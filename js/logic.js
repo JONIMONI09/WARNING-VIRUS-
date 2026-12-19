@@ -6,7 +6,7 @@ import {
   PLAYER_RADIUS,
   STAT_UPGRADES,
   WEAPON_TIERS,
-} from './config.js?v=7.4.0';
+} from './config.js?v=7.5.0';
 
 export function xpForLevel(level) {
   const safeLevel = Math.max(1, Math.floor(level));
@@ -291,12 +291,21 @@ export function computeMoneyGain(baseShards, moneyBonusLevel = 0, luckyCharmLeve
   return Math.max(0, Math.round(Math.max(0, baseShards) * bonusMult * luckyMult * daemonMult));
 }
 
-export function computeBodyguardBenefit(bodyguardCount = 0) {
+export function computeBodyguardBenefit(bodyguardCount = 0, masteryLevel = 0) {
   const count = Math.max(0, Math.floor(Number(bodyguardCount) || 0));
+  const mastery = Math.max(0, Math.floor(Number(masteryLevel) || 0));
   return {
-    healPerSecond: count * 3.5,
-    damageShareRatio: Math.min(0.68, count * 0.18),
+    healPerSecond: count * (3.5 + mastery * 1.8),
+    damageShareRatio: Math.min(0.82, count * (0.065 + mastery * 0.015)),
+    powerBonusRatio: count * (0.012 + mastery * 0.005),
+    extraLives: 2 + mastery,
+    bonusShield: 80 + mastery * 120,
   };
+}
+
+export function computeBodyguardMasteryCost(masteryLevel = 0) {
+  const lvl = Math.max(0, Math.floor(Number(masteryLevel) || 0));
+  return Math.round(120000 * Math.pow(2.35, lvl));
 }
 
 export function requiredLevelForUpgrade(currentStatLevel = 0) {
