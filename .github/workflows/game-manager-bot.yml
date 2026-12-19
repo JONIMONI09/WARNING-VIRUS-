@@ -1,0 +1,55 @@
+name: Game Manager Bot
+
+on:
+  issues:
+    types: [opened, edited]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: "game-manager-bot"
+  cancel-in-progress: false
+
+jobs:
+  process-sync:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      startsWith(github.event.issue.title, '[SA3D-SYNC]') ||
+      contains(github.event.issue.labels.*.name, 'data-sync')
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Run Manager Bot validation and database update
+        id: bot
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+        run: node scripts/manager-bot.mjs
+
+      - name: Commit and push updated data files
+        if: steps.bot.outputs.accepted == 'true'
+        run: |
+          git config user.name "solaris-manager-bot[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/users.json data/clans.json data/leaderboard.json
+          if git diff --cached --quiet; then
+            echo "No database changes to commit."
+          else
+            git commit -m "chore(data): sync validated player submission"
+            git push origin main
+          fi

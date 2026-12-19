@@ -1,5 +1,14 @@
 # Solaris Arena 3D — Project TODO & Audit
 
+## Completed (v7.6.4 — Online System Phase 1 & Phase 2)
+
+- [x] **Phase 1**: Extend `js/profile.js` with persistent `SA3D-XXXXXXXX` `userId` generator/validator, `clanId` validator, `createUserRecord`, `loadOrCreateLocalUserProfile`, and `buildGitHubSyncUrl`
+- [x] **Phase 1**: Create clean empty v1 schemas in `data/users.json`, `data/clans.json`, and `data/leaderboard.json`
+- [x] **Phase 2**: Implement `scripts/manager-bot.mjs` (strict JSON allowlist, payload byte caps, anti-cheat bounds, single-sync score-jump guard, deduplication by `userId`, automatic clan aggregation & empty-clan cleanup, Top-100 solo / Top-50 clan leaderboard builder, GitHub Issue comment/label/close automation)
+- [x] **Phase 2**: Add env-isolated `.github/workflows/game-manager-bot.yml` (least-privilege `contents: write` / `issues: write`, zero shell interpolation of untrusted issue bodies)
+- [x] Add `tests/manager-bot.test.mjs` and wire it into `npm test` (53/53 total tests)
+- [x] Stamp all internal ES module imports and `index.html` with `?v=7.6.4`
+
 ## Completed (v7.6.3)
 
 - [x] Research verified 2026 browser P2P hosting options (Trystero, PeerJS broker limits, `@metered-ca/realtime` + Open Relay TURN, Cloudflare Durable Objects Free Plan) in `docs/MULTIPLAYER_P2P_2026.md`

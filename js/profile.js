@@ -132,3 +132,135 @@ export function validateRoomCode(raw) {
   }
   return trimmed;
 }
+
+export const USER_ID_PREFIX = 'SA3D-';
+export const USER_PROFILE_STORAGE_KEY = 'solaris_arena_user_profile_v1';
+const HEX_ALPHABET = '0123456789ABCDEF';
+const HEX_SET = new Set(HEX_ALPHABET);
+const CLAN_SET = new Set('ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-');
+
+/**
+ * Generates a cryptographically random persistent player ID (`SA3D-XXXXXXXX`).
+ * @returns {string}
+ */
+export function generateUserId() {
+  const bytes = new Uint8Array(8);
+  if (globalThis.crypto && typeof globalThis.crypto.getRandomValues === 'function') {
+    globalThis.crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < 8; i++) bytes[i] = Math.floor(Math.random() * 256);
+  }
+  let suffix = '';
+  for (let i = 0; i < 8; i++) {
+    suffix += HEX_ALPHABET[bytes[i] % 16];
+  }
+  return `${USER_ID_PREFIX}${suffix}`;
+}
+
+/**
+ * Validates and normalizes a `SA3D-XXXXXXXX` user ID in linear time.
+ * @param {unknown} raw
+ * @returns {string | null}
+ */
+export function validateUserId(raw) {
+  if (typeof raw !== 'string') return null;
+  const norm = raw.trim().toUpperCase();
+  if (norm.length !== 13 || !norm.startsWith(USER_ID_PREFIX)) return null;
+  for (let i = 5; i < 13; i++) {
+    if (!HEX_SET.has(norm[i])) return null;
+  }
+  return norm;
+}
+
+/**
+ * Validates and normalizes an optional clan ID (2-12 chars: A-Z, 0-9, hyphen).
+ * Returns '' for empty input, normalized string if valid, or null if invalid.
+ * @param {unknown} raw
+ * @returns {string | null}
+ */
+export function validateClanId(raw) {
+  if (raw === undefined || raw === null || raw === '') return '';
+  if (typeof raw !== 'string') return null;
+  const norm = raw.trim().toUpperCase();
+  if (norm === '') return '';
+  if (norm.length < 2 || norm.length > 12) return null;
+  for (let i = 0; i < norm.length; i++) {
+    if (!CLAN_SET.has(norm[i])) return null;
+  }
+  return norm;
+}
+
+/**
+ * Builds a structured, sanitized user record ready for localStorage & GitHub sync.
+ * @param {object} input
+ * @returns {object}
+ */
+export function createUserRecord(input = {}) {
+  const userId = validateUserId(input.userId) || generateUserId();
+  const username = sanitizeNickname(input.username, generateDefaultNickname());
+  const clanId = validateClanId(input.clanId) || '';
+  const heroSkin = String(input.heroSkin || '').toLowerCase() === 'xbot' ? 'Xbot' : 'Soldier';
+  const weaponTier = Number.isInteger(input.weaponTier) ? Math.max(1, Math.min(6, input.weaponTier)) : 1;
+  const highScore = Number.isFinite(input.highScore) ? Math.max(0, Math.min(50_000_000, Math.round(input.highScore))) : 0;
+  const level = Number.isInteger(input.level) ? Math.max(1, Math.min(999, input.level)) : 1;
+  return {
+    userId,
+    username,
+    clanId,
+    heroSkin,
+    weaponTier,
+    highScore,
+    level,
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+/**
+ * Loads or initializes the persistent local user profile from a Storage-like object.
+ * @param {Storage | undefined} storage
+ * @returns {object}
+ */
+export function loadOrCreateLocalUserProfile(storage) {
+  if (storage && typeof storage.getItem === 'function') {
+    try {
+      const raw = storage.getItem(USER_PROFILE_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && validateUserId(parsed.userId)) {
+          return createUserRecord(parsed);
+        }
+      }
+    } catch {
+      // Corrupt profile falls through to clean regeneration
+    }
+  }
+  const fresh = createUserRecord({});
+  if (storage && typeof storage.setItem === 'function') {
+    try {
+      storage.setItem(USER_PROFILE_STORAGE_KEY, JSON.stringify(fresh));
+    } catch {
+      // Storage quota/privacy errors are non-fatal
+    }
+  }
+  return fresh;
+}
+
+/**
+ * Packages a structured user record into a pre-filled GitHub Issue intake link
+ * for the automated Manager Bot workflow.
+ * @param {string} repoSlug e.g. "OWNER/REPO"
+ * @param {object} record
+ * @returns {string | null}
+ */
+export function buildGitHubSyncUrl(repoSlug, record) {
+  if (typeof repoSlug !== 'string' || !repoSlug.includes('/')) return null;
+  const clean = createUserRecord(record);
+  const title = `[SA3D-SYNC] ${clean.userId} ${clean.username}`;
+  const body = `Automated Solaris Arena 3D profile sync packet.\n\n\`\`\`json\n${JSON.stringify(clean, null, 2)}\n\`\`\``;
+  const params = new URLSearchParams({
+    title,
+    labels: 'data-sync',
+    body,
+  });
+  return `https://github.com/${repoSlug}/issues/new?${params.toString()}`;
+}

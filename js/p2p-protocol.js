@@ -5,7 +5,7 @@
  * Cloudflare Durable Objects). Zero external dependencies; strict CSP safe.
  */
 
-import { sanitizeNickname, validateRoomCode } from './profile.js?v=7.6.3';
+import { sanitizeNickname, validateRoomCode } from './profile.js?v=7.6.4';
 
 export const P2P_PROTOCOL_VERSION = 1;
 export const MAX_CHAT_LENGTH = 160;

@@ -1,5 +1,5 @@
-import { APP_BUILD_TIMESTAMP, APP_VERSION, REPO_SLUG } from './config.js?v=7.6.3';
-import { compareSemver } from './logic.js?v=7.6.3';
+import { APP_BUILD_TIMESTAMP, APP_VERSION, REPO_SLUG } from './config.js?v=7.6.4';
+import { compareSemver } from './logic.js?v=7.6.4';
 
 const RELOADED_VERSION_KEY = 'solaris_reloaded_version_v1';
 
