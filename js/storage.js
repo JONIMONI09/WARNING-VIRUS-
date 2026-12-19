@@ -4,7 +4,7 @@ import {
   GRAPHICS_PRESETS,
   STAT_UPGRADES,
   WEAPON_TIERS,
-} from './config.js?v=6.0.0';
+} from './config.js?v=7.0.0';
 
 export const SAVE_STORAGE_KEY = 'solaris_arena_save_v1';
 export const CURRENT_SAVE_SCHEMA_VERSION = 1;
@@ -32,6 +32,12 @@ export function createDefaultSaveData() {
     wave: 1,
     crewLevel: 0,
     bodyguardCount: 0,
+    hiredAllies: 1,
+    ownedVehicles: [],
+    demonEyeDefeated: false,
+    missileAutoHoming: true,
+    aimLockMode: 'closest',
+    missileShellTier: 1,
     mapId: 'solaris',
     storyStep: 0,
     petOwned: false,
@@ -148,6 +154,8 @@ export function sanitizeAndMigrateSave(rawInput, options = {}) {
     ['wave', 1, 999, 'wave'],
     ['crewLevel', 0, 99, 'crew level'],
     ['bodyguardCount', 0, 8, 'bodyguards'],
+    ['hiredAllies', 0, 12, 'hired allies'],
+    ['missileShellTier', 1, 4, 'missile shell tier'],
     ['storyStep', 0, 6, 'story step'],
     ['petLevel', 1, 99, 'pet level'],
   ];
@@ -175,6 +183,37 @@ export function sanitizeAndMigrateSave(rawInput, options = {}) {
 
   if ('petOwned' in payload && typeof payload.petOwned === 'boolean') {
     data.petOwned = payload.petOwned;
+    recoveredCount += 1;
+  }
+  if ('demonEyeDefeated' in payload && typeof payload.demonEyeDefeated === 'boolean') {
+    data.demonEyeDefeated = payload.demonEyeDefeated;
+    recoveredCount += 1;
+  }
+  if ('missileAutoHoming' in payload && typeof payload.missileAutoHoming === 'boolean') {
+    data.missileAutoHoming = payload.missileAutoHoming;
+    recoveredCount += 1;
+  }
+  if ('aimLockMode' in payload && ['closest', 'lowest_hp'].includes(payload.aimLockMode)) {
+    data.aimLockMode = payload.aimLockMode;
+    recoveredCount += 1;
+  }
+  if ('ownedVehicles' in payload && Array.isArray(payload.ownedVehicles)) {
+    const cleanVeh = [];
+    for (const v of payload.ownedVehicles.slice(0, 6)) {
+      if (!isPlainObject(v) || !['rover', 'jet'].includes(v.type)) continue;
+      const parts = isPlainObject(v.parts) ? v.parts : {};
+      cleanVeh.push({
+        type: v.type,
+        stowed: Boolean(v.stowed),
+        parts: {
+          chassis: clampFiniteInt(parts.chassis, 1, 99) || 1,
+          engine: clampFiniteInt(parts.engine, 1, 99) || 1,
+          turret: clampFiniteInt(parts.turret, 1, 99) || 1,
+        },
+        hp: clampFiniteFloat(v.hp, 0, 999999),
+      });
+    }
+    data.ownedVehicles = cleanVeh;
     recoveredCount += 1;
   }
   if ('petEnergy' in payload) {

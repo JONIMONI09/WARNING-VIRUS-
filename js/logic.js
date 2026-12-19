@@ -6,7 +6,7 @@ import {
   PLAYER_RADIUS,
   STAT_UPGRADES,
   WEAPON_TIERS,
-} from './config.js?v=6.0.0';
+} from './config.js?v=7.0.0';
 
 export function xpForLevel(level) {
   const safeLevel = Math.max(1, Math.floor(level));
@@ -295,4 +295,65 @@ export function computeBodyguardBenefit(bodyguardCount = 0) {
     healPerSecond: count * 3.5,
     damageShareRatio: Math.min(0.68, count * 0.18),
   };
+}
+
+export function requiredLevelForUpgrade(currentStatLevel = 0) {
+  const cur = Math.max(0, Math.floor(Number(currentStatLevel) || 0));
+  return Math.max(1, Math.floor(cur / 5) + 1);
+}
+
+export function canPurchaseUpgradeLevel(currentStatLevel, heroLevel) {
+  const req = requiredLevelForUpgrade(currentStatLevel);
+  return { allowed: heroLevel >= req, requiredLevel: req };
+}
+
+export function computeTeamHireCost(currentTeamSize = 1) {
+  const n = Math.max(0, Math.floor(Number(currentTeamSize) || 0));
+  return Math.round(120 * Math.pow(1.65, n));
+}
+
+export function pickAimLockTarget(originX, originZ, candidates = [], mode = 'closest', maxRange = 34) {
+  const inRange = candidates
+    .filter((c) => c && c.alive)
+    .map((c) => ({
+      c,
+      d: Math.hypot((c.position?.x || 0) - originX, (c.position?.z || 0) - originZ),
+      hp: Number(c.hp) || 0,
+    }))
+    .filter((x) => x.d <= maxRange);
+  if (inRange.length === 0) return null;
+  if (mode === 'lowest_hp') {
+    inRange.sort((a, b) => a.hp - b.hp || a.d - b.d);
+  } else {
+    inRange.sort((a, b) => a.d - b.d);
+  }
+  return inRange[0].c;
+}
+
+export function findSafeSpawnAwayFromEnemies(preferredX, preferredZ, colliders = [], enemies = [], halfSize = ARENA_HALF_SIZE) {
+  const safeHalf = Math.max(10, halfSize - 10);
+  let best = findSafeSpawnPosition(preferredX, preferredZ, colliders, halfSize);
+  let bestMinEnemyDist = -1;
+
+  for (let ring = 0; ring <= 6; ring++) {
+    const r = ring * 6.5;
+    const samples = ring === 0 ? 1 : 12;
+    for (let i = 0; i < samples; i++) {
+      const ang = (Math.PI * 2 * i) / samples;
+      const cx = Math.max(-safeHalf, Math.min(safeHalf, preferredX + Math.cos(ang) * r));
+      const cz = Math.max(-safeHalf, Math.min(safeHalf, preferredZ + Math.sin(ang) * r));
+      const blocked = colliders.some((c) => c.active !== false && Math.hypot(cx - c.x, cz - c.z) < (c.r || 1.2) + 2.2);
+      if (blocked) continue;
+      let minEd = 999;
+      for (const e of enemies) {
+        if (!e || !e.alive) continue;
+        minEd = Math.min(minEd, Math.hypot(cx - e.position.x, cz - e.position.z));
+      }
+      if (minEd > bestMinEnemyDist) {
+        bestMinEnemyDist = minEd;
+        best = { x: cx, z: cz };
+      }
+    }
+  }
+  return best;
 }

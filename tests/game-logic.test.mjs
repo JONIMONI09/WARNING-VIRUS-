@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { APP_VERSION, ARENA_HALF_SIZE, MAX_ENEMIES, MAX_SQUAD_ALLIES, REPO_SLUG, SPAWN_SHIELD_DURATION, STORY_CHAPTERS, WEAPON_TIERS } from '../js/config.js';
+import { APP_VERSION, ARENA_HALF_SIZE, MAX_ENEMIES, MAX_SQUAD_ALLIES, MISSILE_SHELLS, REPO_SLUG, SPAWN_SHIELD_DURATION, STORY_CHAPTERS, WEAPON_TIERS } from '../js/config.js';
 import { logger } from '../js/logger.js';
 import {
   compareSemver,
@@ -21,7 +21,12 @@ import {
   computeBodyguardBenefit,
   computeMoneyGain,
   computeVehicleRamOutcome,
+  canPurchaseUpgradeLevel,
+  computeTeamHireCost,
+  findSafeSpawnAwayFromEnemies,
   findSafeSpawnPosition,
+  pickAimLockTarget,
+  requiredLevelForUpgrade,
   computeHeroStats,
   getUpgradeCost,
   isNewerUpdate,
@@ -384,4 +389,57 @@ test('v6.0.0 includes OP Tier 5/6 weapons and raised squad cap', () => {
   assert.ok(MAX_SQUAD_ALLIES >= 12);
   const daemon = WEAPON_TIERS.find((w) => w.id === 'daemon_reaper');
   assert.ok(daemon && daemon.lifesteal > 0 && daemon.mindControl === true);
+});
+
+test('v7.0.0 every-5-upgrades level gate & escalating team hire cost', () => {
+  assert.equal(requiredLevelForUpgrade(0), 1);
+  assert.equal(requiredLevelForUpgrade(4), 1);
+  assert.equal(requiredLevelForUpgrade(5), 2);
+  assert.equal(canPurchaseUpgradeLevel(5, 1).allowed, false);
+  assert.equal(canPurchaseUpgradeLevel(5, 2).allowed, true);
+  assert.ok(computeTeamHireCost(2) > computeTeamHireCost(1));
+});
+
+test('pickAimLockTarget selects lowest HP or closest target accurately', () => {
+  const enemies = [
+    { alive: true, hp: 120, position: { x: 4, z: 0 } },
+    { alive: true, hp: 18, position: { x: 14, z: 0 } },
+  ];
+  assert.equal(pickAimLockTarget(0, 0, enemies, 'closest', 30).hp, 120);
+  assert.equal(pickAimLockTarget(0, 0, enemies, 'lowest_hp', 30).hp, 18);
+});
+
+test('findSafeSpawnAwayFromEnemies avoids active enemy piles', () => {
+  const enemies = [{ alive: true, position: { x: 0, z: 0 } }];
+  const pos = findSafeSpawnAwayFromEnemies(0, 0, [], enemies, ARENA_HALF_SIZE);
+  assert.ok(Math.hypot(pos.x, pos.z) > 10);
+});
+
+test('v7.0.0 persists ownedVehicles and enforces 200k Demon Eye weapon lock & 25B HP towers', () => {
+  const res = sanitizeAndMigrateSave({
+    app: 'solaris-arena-3d',
+    saveSchemaVersion: CURRENT_SAVE_SCHEMA_VERSION,
+    appVersion: APP_VERSION,
+    data: {
+      ownedVehicles: [{ type: 'jet', hp: 200, stowed: false, parts: { chassis: 2, engine: 3, turret: 2 } }],
+      demonEyeDefeated: true,
+      missileAutoHoming: false,
+      aimLockMode: 'lowest_hp',
+      missileShellTier: 3,
+      hiredAllies: 4,
+    },
+  });
+  assert.equal(res.status, 'ok');
+  assert.equal(res.data.ownedVehicles.length, 1);
+  assert.equal(res.data.ownedVehicles[0].type, 'jet');
+  assert.equal(res.data.demonEyeDefeated, true);
+  assert.equal(res.data.missileShellTier, 3);
+
+  const daemon = WEAPON_TIERS.find((w) => w.id === 'daemon_reaper');
+  assert.equal(daemon.cost, 200000);
+  assert.equal(daemon.requiresDemonEye, true);
+  assert.ok(MISSILE_SHELLS.length >= 4);
+
+  const worldText = readFileSync(new URL('../js/world.js', import.meta.url), 'utf8');
+  assert.ok(worldText.includes('25000000000'), 'Towers must have 25 billion HP');
 });

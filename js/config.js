@@ -11,8 +11,8 @@ export const MAX_ACTIVE_CRYSTALS = 12;
 export const SPAWN_SHIELD_DURATION = 3.0;
 
 export const REPO_SLUG = 'JONIMONI09/solaris-arena-3d';
-export const APP_VERSION = '6.0.0';
-export const APP_BUILD_TIMESTAMP = '2026-12-19T15:05:00Z';
+export const APP_VERSION = '7.0.0';
+export const APP_BUILD_TIMESTAMP = '2026-12-19T15:20:00Z';
 
 export const GRAPHICS_PRESETS = {
   low: {
@@ -111,7 +111,8 @@ export const WEAPON_TIERS = [
     id: 'daemon_reaper',
     tier: 6,
     name: 'Daemon Soulreaper',
-    cost: 2400,
+    cost: 200000,
+    requiresDemonEye: true,
     damage: 210,
     range: 52,
     cooldown: 0.22,
@@ -372,4 +373,11 @@ export const STORY_CHAPTERS = [
     prompt: 'Defeat 3 Rogue Bots to unlock full war escalation & Mega Bosses.',
     rewardShards: 120,
   },
+];
+
+export const MISSILE_SHELLS = [
+  { id: 'standard', tier: 1, name: 'Standard Warhead', cost: 0, speed: 28, dmgMult: 1.0, radius: 1.1, desc: 'Balanced tracking rocket.' },
+  { id: 'hyper', tier: 2, name: 'Hyper-Velocity Shell', cost: 280, speed: 44, dmgMult: 1.35, radius: 1.4, desc: '+57% rocket speed and +35% damage.' },
+  { id: 'cluster', tier: 3, name: 'Cluster Breaker Shell', cost: 750, speed: 50, dmgMult: 1.75, radius: 2.2, desc: 'Fast heavy shell with wide blast impact.' },
+  { id: 'nova', tier: 4, name: 'Solar Nova Warhead', cost: 1850, speed: 60, dmgMult: 2.4, radius: 3.0, desc: 'Ultra-fast mythic missile warhead.' },
 ];

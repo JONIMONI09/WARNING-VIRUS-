@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://api.github.com; font-src 'self'; object-src 'none'; base-uri 'self';">
   <title>Solaris Arena — 3D Superhero Open-World Sandbox</title>
-  <link rel="stylesheet" href="css/styles.css?v=6.0.0">
+  <link rel="stylesheet" href="css/styles.css?v=7.0.0">
 </head>
 <body>
   <!-- Layer 1: 3D WebGL Canvas -->
@@ -68,6 +68,11 @@
     <span id="error-text"></span>
     <button id="btn-error-close" type="button" class="icon-btn" aria-label="Close error message">✕</button>
   </div>
+
+  <!-- Red Damage Direction Vignette -->
+  <div id="damage-vignette" class="damage-vignette hidden" aria-hidden="true"></div>
+  <!-- Mobile Nearest Enemy Arrow Indicator -->
+  <div id="enemy-pointer" class="enemy-pointer hidden" aria-hidden="true"></div>
 
   <!-- Layer 100: Non-blocking HUD Overlay -->
   <div id="hud-overlay">
@@ -137,6 +142,8 @@
           <button id="btn-lighting" type="button" class="chip-btn">Sky: Day</button>
           <button id="btn-graphics" type="button" class="chip-btn">Graphics: Balanced</button>
           <button id="btn-mute" type="button" class="chip-btn">SFX: On</button>
+          <button id="btn-auto-homing" type="button" class="chip-btn active">Auto-Homing: On</button>
+          <button id="btn-aim-lock" type="button" class="chip-btn">Aim Lock: Lowest HP</button>
           <button id="btn-open-main-menu" type="button" class="chip-btn">Main Menu</button>
           <button id="btn-reset" type="button" class="chip-btn danger">Reset</button>
         </div>
@@ -182,6 +189,10 @@
         <div class="btn-row ci-actions">
           <button id="btn-buy-heal" type="button" class="chip-btn good">Medkit + Heal (35)</button>
         </div>
+      </details>
+      <details class="drawer-section upgrade-accordion">
+        <summary class="drawer-label accordion-summary">Missile Shells &amp; Warheads</summary>
+        <div id="missile-shop-list" class="upgrade-list"></div>
       </details>
       <details class="drawer-section upgrade-accordion">
         <summary class="drawer-label accordion-summary">Bodyguard Rocket Bots</summary>
@@ -244,6 +255,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/main.js?v=6.0.0"></script>
+  <script type="module" src="js/main.js?v=7.0.0"></script>
 </body>
 </html>

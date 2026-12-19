@@ -983,3 +983,54 @@ body {
 .upgrade-accordion[open] > .accordion-summary::after {
   content: "-";
 }
+
+/* v7.0.0: PC UI Auto-Hide, Red Vision Flash & Mobile Enemy Pointer */
+body.is-desktop .hud-bottom #joystick-zone,
+body.is-desktop .enemy-pointer {
+  display: none !important;
+}
+
+.damage-vignette {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  pointer-events: none;
+  background: radial-gradient(circle, rgba(244, 63, 94, 0) 52%, rgba(244, 63, 94, 0.55) 100%);
+  transition: opacity 0.14s ease;
+}
+
+.enemy-pointer {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  width: 0;
+  height: 0;
+  z-index: 96;
+  pointer-events: none;
+  border-left: 10px solid transparent;
+  border-right: 10px solid transparent;
+  border-bottom: 20px solid #f43f5e;
+  filter: drop-shadow(0 0 8px rgba(244, 63, 94, 0.85));
+  transform-origin: center 92px;
+}
+
+.pc-hints {
+  position: fixed;
+  bottom: calc(10px + var(--safe-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 99;
+  pointer-events: none;
+  font-size: 11px;
+  font-weight: 600;
+  color: rgba(226, 232, 240, 0.88);
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  border-radius: 999px;
+  padding: 5px 12px;
+  white-space: nowrap;
+}
+
+body:not(.is-desktop) .pc-hints {
+  display: none;
+}

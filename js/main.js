@@ -9,12 +9,13 @@ import {
   MAX_ENEMIES,
   MAP_CATALOG,
   MAX_SQUAD_ALLIES,
+  MISSILE_SHELLS,
   SPAWN_SHIELD_DURATION,
   STAT_UPGRADES,
   STORY_CHAPTERS,
   VEHICLE_SHOP,
   WEAPON_TIERS,
-} from './config.js?v=6.0.0';
+} from './config.js?v=7.0.0';
 import {
   applyXpGain,
   assignDistinctMissileTargets,
@@ -27,22 +28,26 @@ import {
   computeHeroStats,
   computeMaxShield,
   computeVehicleRamOutcome,
+  canPurchaseUpgradeLevel,
+  computeTeamHireCost,
+  findSafeSpawnAwayFromEnemies,
   findSafeSpawnPosition,
+  pickAimLockTarget,
   computeWaveConfig,
   getUpgradeCost,
   isProjectileBlockedByWorld,
   isSimulationActive,
   shouldTriggerGroundSlam,
   xpForLevel,
-} from './logic.js?v=6.0.0';
-import { buildWorld } from './world.js?v=6.0.0';
-import { HumanCharacter } from './character.js?v=6.0.0';
-import { ArenaVehicle } from './vehicles.js?v=6.0.0';
-import { installGlobalErrorLogging, logger } from './logger.js?v=6.0.0';
-import { MechanicalPet } from './pets.js?v=6.0.0';
-import { InputController } from './input.js?v=6.0.0';
-import { sfx } from './audio.js?v=6.0.0';
-import { UpdateWatcher, reloadWithCacheBust } from './updater.js?v=6.0.0';
+} from './logic.js?v=7.0.0';
+import { buildWorld } from './world.js?v=7.0.0';
+import { HumanCharacter } from './character.js?v=7.0.0';
+import { ArenaVehicle } from './vehicles.js?v=7.0.0';
+import { installGlobalErrorLogging, logger } from './logger.js?v=7.0.0';
+import { MechanicalPet } from './pets.js?v=7.0.0';
+import { InputController } from './input.js?v=7.0.0';
+import { sfx } from './audio.js?v=7.0.0';
+import { UpdateWatcher, reloadWithCacheBust } from './updater.js?v=7.0.0';
 import {
   MAX_IMPORT_BYTES,
   buildSaveEnvelope,
@@ -51,10 +56,17 @@ import {
   loadGameFromBrowser,
   sanitizeAndMigrateSave,
   saveGameToBrowser,
-} from './storage.js?v=6.0.0';
+} from './storage.js?v=7.0.0';
 
 installGlobalErrorLogging();
-logger.info('Boot', `Starting Solaris Arena v${APP_VERSION}`);
+const isDesktopClient = typeof window !== 'undefined'
+  && window.matchMedia
+  && window.matchMedia('(hover: hover) and (pointer: fine)').matches
+  && (navigator.maxTouchPoints || 0) === 0;
+if (typeof document !== 'undefined' && isDesktopClient) {
+  document.body.classList.add('is-desktop');
+}
+logger.info('Boot', `Starting Solaris Arena v${APP_VERSION}`, { isDesktopClient });
 
 const dom = {
   canvas: document.getElementById('scene-canvas'),
@@ -80,6 +92,11 @@ const dom = {
   petShopList: document.getElementById('pet-shop-list'),
   upgradeSearch: document.getElementById('upgrade-search'),
   bodyguardShopList: document.getElementById('bodyguard-shop-list'),
+  missileShopList: document.getElementById('missile-shop-list'),
+  btnAutoHoming: document.getElementById('btn-auto-homing'),
+  btnAimLock: document.getElementById('btn-aim-lock'),
+  damageVignette: document.getElementById('damage-vignette'),
+  enemyPointer: document.getElementById('enemy-pointer'),
   btnFeedPet: document.getElementById('btn-action-feed-pet'),
   eventBanner: document.getElementById('event-banner'),
   errorBanner: document.getElementById('error-banner'),
@@ -221,6 +238,14 @@ const state = {
   spawnShieldTimer: SPAWN_SHIELD_DURATION,
   vehicleRamCooldown: 0,
   orbitalStrikes: [],
+  demonEyeDefeated: false,
+  missileAutoHoming: true,
+  aimLockMode: 'lowest_hp',
+  missileShellTier: 1,
+  hiredAllies: 1,
+  pendingVehicles: [],
+  redVisionTimer: 0,
+  wasSimActive: false,
   missileCooldown: 0,
   vehicles: [],
   activeVehicle: null,
@@ -453,7 +478,9 @@ function grantXpAndShards(xpAmount, shardAmount) {
       spawnBurst(hero.position.x, 1.5, hero.position.z, 0xfbbf24, 22, 12);
     }
     sfx.playLevelUp();
-    showEventBanner(`LEVEL ${state.level}! FULL HEAL + POWER UP`);
+    const bonusShards = 60 + state.level * 35;
+    state.shards += bonusShards;
+    showEventBanner(`LEVEL ${state.level}! +${bonusShards} SHARDS & UNLOCKS!`);
   }
   updateHud();
   scheduleAutoSave();
@@ -517,6 +544,7 @@ function damageHeroWithArmorAndShield(hero, rawDamage, fromX, fromZ) {
       return false;
     }
   }
+  state.redVisionTimer = 0.28;
   return hero.takeDamage(dmg, fromX, fromZ);
 }
 
@@ -566,8 +594,12 @@ function fireMissileSalvo(shooter, isHero = true) {
       isMissile: true,
       vx: dx * (isHero ? 26 : 19),
       vz: dz * (isHero ? 26 : 19),
-      speed: isHero ? 28 : 20,
-      damage: dmg,
+      speed: isHero
+        ? (MISSILE_SHELLS.find((s) => s.tier === state.missileShellTier)?.speed || 28)
+        : 22,
+      damage: isHero
+        ? Math.round(dmg * (MISSILE_SHELLS.find((s) => s.tier === state.missileShellTier)?.dmgMult || 1))
+        : dmg,
       color,
       lockedTarget: assignedTargets[i] || null,
       life: 2.8,
@@ -675,6 +707,38 @@ async function bossSummonMinions(boss) {
     state.characters.push(bot);
     spawnBurst(bx, 1.2, bz, 0xa855f7, 10, 7);
   }
+}
+
+async function spawnDemonEyeBoss(x, z) {
+  const eye = await HumanCharacter.create('xbot', {
+    name: 'DEMON EYE (PHASE 2)',
+    team: 'enemy',
+    maxHp: Math.round(950 + state.wave * 260),
+    weaponId: 'daemon_reaper',
+    x,
+    z,
+  });
+  eye.isBoss = true;
+  eye.isDemonEye = true;
+  eye.bossSpecialTimer = 2.6;
+  eye.bossAttackCycle = 0;
+  eye.root.scale.setScalar(2.4);
+  const eyeSphere = new THREE.Mesh(
+    new THREE.SphereGeometry(0.95, 18, 16),
+    new THREE.MeshBasicMaterial({ color: 0xe11d48 })
+  );
+  const pupil = new THREE.Mesh(
+    new THREE.SphereGeometry(0.36, 12, 12),
+    new THREE.MeshBasicMaterial({ color: 0xfef08a })
+  );
+  pupil.position.z = 0.72;
+  eyeSphere.add(pupil);
+  eyeSphere.position.y = 1.65;
+  eye.root.add(eyeSphere);
+  scene.add(eye.root);
+  state.characters.push(eye);
+  logger.warn('Boss', 'Mega Boss transformed into flying DEMON EYE!');
+  showEventBanner('PHASE 2: FLYING DEMON EYE AWAKENED!');
 }
 
 async function spawnWaveEnemies(waveNum) {
@@ -928,6 +992,55 @@ async function spawnBodyguardBot() {
   logger.info('Bodyguard', `Recruited ${bg.name}`, { total: state.bodyguards.length });
 }
 
+function renderMissileShellShop() {
+  if (!dom.missileShopList) return;
+  dom.missileShopList.textContent = '';
+  for (const s of MISSILE_SHELLS) {
+    const row = document.createElement('div');
+    row.className = 'upgrade-item';
+    const info = document.createElement('div');
+    info.className = 'upgrade-info';
+    const name = document.createElement('div');
+    name.className = 'upgrade-name';
+    name.textContent = `Tier ${s.tier} ${s.name}`;
+    const desc = document.createElement('div');
+    desc.className = 'upgrade-desc';
+    desc.textContent = `${s.desc} (Speed ${s.speed})`;
+    info.append(name, desc);
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'upgrade-buy-btn';
+    if (state.missileShellTier === s.tier) {
+      btn.textContent = 'Equipped';
+      btn.classList.add('equipped');
+      btn.disabled = true;
+    } else if (state.missileShellTier > s.tier) {
+      btn.textContent = 'Equip';
+      btn.addEventListener('click', () => {
+        state.missileShellTier = s.tier;
+        renderMissileShellShop();
+        scheduleAutoSave();
+      });
+    } else {
+      btn.textContent = `${s.cost} Shards`;
+      btn.disabled = state.shards < s.cost;
+      btn.addEventListener('click', () => {
+        if (state.shards < s.cost) return;
+        state.shards -= s.cost;
+        state.missileShellTier = s.tier;
+        sfx.playUpgrade();
+        showEventBanner(`SHELL UPGRADED: ${s.name.toUpperCase()}!`);
+        renderMissileShellShop();
+        updateHud();
+        scheduleAutoSave();
+      });
+    }
+    row.append(info, btn);
+    dom.missileShopList.appendChild(row);
+  }
+}
+
 function renderBodyguardShop() {
   if (!dom.bodyguardShopList) return;
   dom.bodyguardShopList.textContent = '';
@@ -994,6 +1107,7 @@ function applyUpgradeSearchFilter() {
 }
 
 function renderVehicleAndMapShop() {
+  renderMissileShellShop();
   renderBodyguardShop();
   renderPetShop();
   if (dom.vehicleShopList) {
@@ -1063,6 +1177,7 @@ function renderVehicleAndMapShop() {
           scene.add(veh.root);
           state.vehicles.push(veh);
           logger.info('Vehicle', `Purchased and spawned ${v.name}`, { x: safe.x.toFixed(1), z: safe.z.toFixed(1) });
+          scheduleAutoSave();
           sfx.playUpgrade();
           showEventBanner(`${v.name.toUpperCase()} DELIVERED!`);
           renderVehicleAndMapShop();
@@ -1153,22 +1268,19 @@ function triggerHeroAttack() {
   const stats = getHeroStats();
   hero.attackCooldown = stats.cooldown;
 
-  // Smart aim toward nearest enemy inside generous forward arc
+  // Aim-Lock target selection (Lowest HP or Closest, configurable in Settings)
   let dirX = Math.sin(hero.yaw);
   let dirZ = Math.cos(hero.yaw);
-  let bestDist = 30;
-  for (const ch of state.characters) {
-    if (!ch.alive || ch.team !== 'enemy') continue;
-    const dx = ch.position.x - hero.position.x;
-    const dz = ch.position.z - hero.position.z;
-    const d = Math.hypot(dx, dz);
-    if (d < bestDist) {
-      bestDist = d;
-      dirX = dx / d;
-      dirZ = dz / d;
-      hero.yaw = Math.atan2(dirX, dirZ);
-      hero.root.rotation.y = hero.yaw;
-    }
+  const enemyList = state.characters.filter((c) => c.alive && c.team === 'enemy');
+  const locked = pickAimLockTarget(hero.position.x, hero.position.z, enemyList, state.aimLockMode, 36);
+  if (locked) {
+    const dx = locked.position.x - hero.position.x;
+    const dz = locked.position.z - hero.position.z;
+    const d = Math.max(0.01, Math.hypot(dx, dz));
+    dirX = dx / d;
+    dirZ = dz / d;
+    hero.yaw = Math.atan2(dirX, dirZ);
+    hero.root.rotation.y = hero.yaw;
   }
 
   fireProjectile(hero, dirX, dirZ, true);
@@ -1209,6 +1321,16 @@ function triggerUltraAttack() {
 
 function handleEnemyDefeated(enemy) {
   state.botsDefeated += 1;
+  // Phase 2: Defeating Mega Titan Boss spawns the flying DEMON EYE!
+  if (enemy.isBoss && !enemy.isDemonEye) {
+    spawnDemonEyeBoss(enemy.position.x, enemy.position.z).catch((e) => logger.error('DemonEye', e.message));
+  }
+  if (enemy.isDemonEye) {
+    state.demonEyeDefeated = true;
+    grantXpAndShards(1200, 15000);
+    showEventBanner('DEMON EYE DEFEATED! DAEMON WEAPON UNLOCKED (200K)!');
+    scheduleAutoSave();
+  }
   state.ultraEnergy = Math.min(100, state.ultraEnergy + 22);
   spawnBurst(enemy.position.x, 1.2, enemy.position.z, 0xfbbf24, 24, 14);
   spawnShockwaveRing(enemy.position.x, 0.14, enemy.position.z, 0xf43f5e, 6, 0.4);
@@ -1288,8 +1410,11 @@ function renderUpgradeShop() {
         renderUpgradeShop();
         updateHud();
       });
+    } else if (w.requiresDemonEye && !state.demonEyeDefeated) {
+      btn.textContent = 'Defeat Demon Eye';
+      btn.disabled = true;
     } else {
-      btn.textContent = `${w.cost} Shards`;
+      btn.textContent = `${w.cost.toLocaleString()} Shards`;
       btn.disabled = state.shards < w.cost;
       btn.addEventListener('click', () => {
         if (state.shards < w.cost) return;
@@ -1336,8 +1461,14 @@ function renderUpgradeShop() {
       btn.textContent = 'MAX';
       btn.disabled = true;
     } else {
-      btn.textContent = `${cost} Shards`;
-      btn.disabled = state.shards < cost;
+      const gate = canPurchaseUpgradeLevel(cur, state.level);
+      if (!gate.allowed) {
+        btn.textContent = `Req. Lv.${gate.requiredLevel}`;
+        btn.disabled = true;
+      } else {
+        btn.textContent = `${cost} Shards`;
+        btn.disabled = state.shards < cost;
+      }
       btn.addEventListener('click', () => {
         if (state.shards < cost) return;
         state.shards -= cost;
@@ -1523,6 +1654,14 @@ async function spawnSquadAlly() {
     showError(`Maximum squad size reached (${MAX_SQUAD_ALLIES} allies).`);
     return;
   }
+  const hireCost = computeTeamHireCost(state.hiredAllies || countByTeam('ally'));
+  if (state.shards < hireCost) {
+    showEventBanner(`NEED ${hireCost} SHARDS TO HIRE ALLY`);
+    return;
+  }
+  state.shards -= hireCost;
+  state.hiredAllies = (state.hiredAllies || 0) + 1;
+  scheduleAutoSave();
   const hero = getHero();
   const key = state.npcCounter % 2 === 0 ? 'xbot' : 'soldier';
   state.npcCounter += 1;
@@ -1631,6 +1770,17 @@ function captureCurrentSaveData() {
     wave: state.wave,
     crewLevel: state.crewLevel,
     bodyguardCount: state.bodyguardCount,
+    hiredAllies: state.hiredAllies,
+    ownedVehicles: state.vehicles.map((v) => ({
+      type: v.type,
+      hp: Math.round(v.hp),
+      stowed: Boolean(v.stowed),
+      parts: { ...v.parts },
+    })),
+    demonEyeDefeated: state.demonEyeDefeated,
+    missileAutoHoming: state.missileAutoHoming,
+    aimLockMode: state.aimLockMode,
+    missileShellTier: state.missileShellTier,
     mapId: world.getMapId(),
     storyStep: state.storyStep,
     petOwned: state.petOwned,
@@ -1681,6 +1831,19 @@ function applySaveDataToState(data, restoreStarted = false) {
   state.wave = Math.max(1, Number(data.wave) || 1);
   state.crewLevel = Math.max(0, Number(data.crewLevel) || 0);
   state.bodyguardCount = Math.max(0, Math.min(6, Number(data.bodyguardCount) || 0));
+  state.hiredAllies = Math.max(1, Number(data.hiredAllies) || 1);
+  state.demonEyeDefeated = Boolean(data.demonEyeDefeated);
+  if (typeof data.missileAutoHoming === 'boolean') state.missileAutoHoming = data.missileAutoHoming;
+  if (data.aimLockMode === 'closest' || data.aimLockMode === 'lowest_hp') state.aimLockMode = data.aimLockMode;
+  state.missileShellTier = Math.max(1, Math.min(4, Number(data.missileShellTier) || 1));
+  state.pendingVehicles = Array.isArray(data.ownedVehicles) ? data.ownedVehicles : [];
+  if (dom.btnAutoHoming) {
+    dom.btnAutoHoming.textContent = state.missileAutoHoming ? 'Auto-Homing: On' : 'Auto-Homing: Off';
+    dom.btnAutoHoming.classList.toggle('active', state.missileAutoHoming);
+  }
+  if (dom.btnAimLock) {
+    dom.btnAimLock.textContent = state.aimLockMode === 'lowest_hp' ? 'Aim Lock: Lowest HP' : 'Aim Lock: Closest';
+  }
   if (data.mapId) world.setMap(data.mapId);
   if (typeof data.storyStep === 'number') state.storyStep = Math.max(0, Math.min(STORY_CHAPTERS.length, data.storyStep));
   if (typeof data.petOwned === 'boolean') state.petOwned = data.petOwned;
@@ -1943,6 +2106,21 @@ if (dom.btnFeedPet) {
 if (dom.upgradeSearch) {
   dom.upgradeSearch.addEventListener('input', applyUpgradeSearchFilter);
 }
+if (dom.btnAutoHoming) {
+  dom.btnAutoHoming.addEventListener('click', () => {
+    state.missileAutoHoming = !state.missileAutoHoming;
+    dom.btnAutoHoming.textContent = state.missileAutoHoming ? 'Auto-Homing: On' : 'Auto-Homing: Off';
+    dom.btnAutoHoming.classList.toggle('active', state.missileAutoHoming);
+    scheduleAutoSave();
+  });
+}
+if (dom.btnAimLock) {
+  dom.btnAimLock.addEventListener('click', () => {
+    state.aimLockMode = state.aimLockMode === 'lowest_hp' ? 'closest' : 'lowest_hp';
+    dom.btnAimLock.textContent = state.aimLockMode === 'lowest_hp' ? 'Aim Lock: Lowest HP' : 'Aim Lock: Closest';
+    scheduleAutoSave();
+  });
+}
 if (dom.btnStorySkip) {
   dom.btnStorySkip.addEventListener('click', () => {
     state.storyStep = STORY_CHAPTERS.length;
@@ -2108,6 +2286,26 @@ async function init() {
     for (let i = state.bodyguards.length; i < state.bodyguardCount; i++) {
       await spawnBodyguardBot();
     }
+    // Restore purchased vehicles cleanly inside safe arena bounds!
+    if (Array.isArray(state.pendingVehicles) && state.pendingVehicles.length > 0 && state.vehicles.length === 0) {
+      for (const pv of state.pendingVehicles) {
+        const safe = clampVehicleSpawnPosition(
+          pv.type === 'jet' ? -6 : 6,
+          4,
+          world.colliders,
+          ARENA_HALF_SIZE,
+          8
+        );
+        const veh = new ArenaVehicle(pv.type, { x: safe.x, z: safe.z, parts: pv.parts });
+        if (typeof pv.hp === 'number') veh.hp = Math.max(0, Math.min(veh.maxHp, pv.hp));
+        veh.stowed = Boolean(pv.stowed);
+        veh.root.visible = !veh.stowed;
+        veh._syncDamageVisuals();
+        scene.add(veh.root);
+        state.vehicles.push(veh);
+      }
+      logger.info('Save', `Restored ${state.vehicles.length} owned vehicles from browser save`);
+    }
     state.npcCounter = 4;
     state.lastTargetPos.copy(hero.position);
     renderEmoteButtons(hero.spec);
@@ -2145,6 +2343,7 @@ function animate(now) {
   });
 
   if (!simActive) {
+    state.wasSimActive = false;
     // Keep hero showcase alive in background WITHOUT running combat, AI shooting, or damage!
     if (hero) {
       hero.playAnimation(hero.spec.clips.idle, 0.15);
@@ -2164,6 +2363,33 @@ function animate(now) {
     controls.update();
     renderer.render(scene, camera);
     return;
+  }
+
+  // Grant fresh shield whenever resuming from pause!
+  if (!state.wasSimActive) {
+    state.wasSimActive = true;
+    grantSpawnShield(SPAWN_SHIELD_DURATION);
+  }
+  // Red vision damage vignette fade
+  if (dom.damageVignette) {
+    if (state.redVisionTimer > 0) {
+      state.redVisionTimer = Math.max(0, state.redVisionTimer - dt);
+      dom.damageVignette.classList.remove('hidden');
+      dom.damageVignette.style.opacity = String(Math.min(1, state.redVisionTimer / 0.28));
+    } else {
+      dom.damageVignette.classList.add('hidden');
+    }
+  }
+  // Mobile nearest-enemy directional red arrow
+  if (dom.enemyPointer && hero && hero.alive && !isDesktopClient) {
+    const nearest = pickAimLockTarget(hero.position.x, hero.position.z, state.characters.filter((c) => c.alive && c.team === 'enemy'), 'closest', 90);
+    if (nearest) {
+      const ang = Math.atan2(nearest.position.x - hero.position.x, nearest.position.z - hero.position.z);
+      dom.enemyPointer.classList.remove('hidden');
+      dom.enemyPointer.style.transform = `translate(-50%, -92px) rotate(${Math.round((-ang * 180) / Math.PI)}deg)`;
+    } else {
+      dom.enemyPointer.classList.add('hidden');
+    }
   }
 
   // Passive ultra recharge & spawn protection shield tick
@@ -2393,6 +2619,15 @@ function animate(now) {
     }
 
     if (motion.slammed && shouldTriggerGroundSlam(4.2, 4.2)) {
+      // Destroy incoming enemy projectiles within 9m on Ground Slam!
+      for (let pi = state.projectiles.length - 1; pi >= 0; pi--) {
+        const proj = state.projectiles[pi];
+        if (proj.team !== 'enemy') continue;
+        if (Math.hypot(proj.mesh.position.x - hero.position.x, proj.mesh.position.z - hero.position.z) < 9.0) {
+          scene.remove(proj.mesh);
+          state.projectiles.splice(pi, 1);
+        }
+      }
       sfx.playSlam();
       state.screenShake = 0.4;
       spawnShockwaveRing(hero.position.x, 0.15, hero.position.z, 0x22c55e, 9.5, 0.45);
@@ -2593,7 +2828,7 @@ function animate(now) {
           if (dead) {
             showEventBanner('HERO REBOOTING...');
             window.setTimeout(() => {
-              const safeRespawn = findSafeSpawnPosition(0, 0, world.colliders);
+              const safeRespawn = findSafeSpawnAwayFromEnemies(0, 0, world.colliders, state.characters.filter((c) => c.alive && c.team === 'enemy'));
               hero.resetPose(safeRespawn.x, safeRespawn.z);
               grantSpawnShield(SPAWN_SHIELD_DURATION);
               updateHud();
@@ -2607,6 +2842,16 @@ function animate(now) {
   // Mega Titan Boss Multi-Attack State Machine
   for (const ch of state.characters) {
     if (!ch.alive || !ch.isBoss || !hero || !hero.alive) continue;
+    if (ch.isDemonEye) {
+      // Flying Demon Eye hovers smoothly toward the player
+      ch.position.y = 3.2 + Math.sin(elapsed * 2.8) * 1.1;
+    } else if (Math.sin(elapsed * 1.7) > 0.92 && ch.grounded) {
+      // Mega Boss leaps toward the hero!
+      const bdx = hero.position.x - ch.position.x;
+      const bdz = hero.position.z - ch.position.z;
+      const bd = Math.max(0.01, Math.hypot(bdx, bdz));
+      ch.launch((bdx / bd) * 11, 11.5, (bdz / bd) * 11);
+    }
     ch.bossSpecialTimer = (ch.bossSpecialTimer || 3.5) - dt;
     if (ch.bossSpecialTimer <= 0) {
       const cycle = ch.bossAttackCycle % 3;
@@ -2646,7 +2891,7 @@ function animate(now) {
     const p = state.projectiles[i];
     p.life -= dt;
     // Homing guidance for missiles
-    if (p.isMissile) {
+    if (p.isMissile && (!p.fromHero || state.missileAutoHoming)) {
       let bestTarget = p.lockedTarget && p.lockedTarget.alive && canUnitDamage(p.team, p.lockedTarget.team)
         ? p.lockedTarget
         : null;

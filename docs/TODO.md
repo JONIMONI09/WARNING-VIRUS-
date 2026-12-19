@@ -1,5 +1,19 @@
 # Solaris Arena 3D — Project TODO & Audit
 
+## Completed (v7.0.0)
+
+- [x] Raise **Tower HP to 25 Billion** (`25,000,000,000 HP` in `js/world.js`) — truly unbreakable by one-shots
+- [x] Add **Full Vehicle Save Persistence (`ownedVehicles`)** + `demonEyeDefeated`, `missileAutoHoming`, `aimLockMode`, `missileShellTier`, `hiredAllies` in `js/storage.js` & `js/main.js`
+- [x] Add **Enemy-Avoiding Respawn** (`findSafeSpawnAwayFromEnemies`) so players never respawn inside an enemy pile
+- [x] Grant **Fresh Shield on Resume from Pause** (`wasSimActive` edge detection)
+- [x] Add **PC vs Mobile UI Auto-Detection** (`.is-desktop` hides virtual joystick on PC while keeping desktop hints)
+- [x] Add **Missile Shell Shop (`MISSILE_SHELLS`)**, **Auto-Homing Toggle**, and **Aim-Lock Mode (`Lowest HP` vs `Closest`)**
+- [x] **Super Jump / Ground Slam destroys incoming enemy projectiles** within 9 m
+- [x] Add **Mobile Red Enemy Pointer Arrow** (`#enemy-pointer`) and **Red Damage Vision Flash** (`#damage-vignette`)
+- [x] Upgrade **Mega Boss**: jumps & leaps toward hero; defeating Mega Boss spawns **Phase 2: Flying `DEMON EYE`**, unlocking **200,000-Shard `Daemon Soulreaper`**
+- [x] Add **Every-5-Upgrades Hero Level Gate** (`canPurchaseUpgradeLevel`), **Level-Up Reward Shards**, and **Paid Escalating Team Hiring** (`computeTeamHireCost`)
+- [x] Stamp all 22 internal ES module imports and `index.html` with `?v=7.0.0`
+
 ## Completed (v6.0.0)
 
 - [x] Fix roof **Turret Rotation** (`ArenaVehicle.aimTurretAt`) + automatic crew-piloted firing when repaired & upgraded
