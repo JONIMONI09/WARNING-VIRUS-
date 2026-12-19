@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>iOS Shortcut Builder v3</title>
+  <style>
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif; }
+    body { background: #000; color: #fff; margin: 0; padding: 16px; display: flex; justify-content: center; align-items: center; min-height: 100vh; }
+    
+    .box { background: #1c1c1e; padding: 22px; border-radius: 26px; width: 100%; max-width: 440px; border: 1px solid #2c2c2e; box-shadow: 0 20px 50px rgba(0,0,0,0.8); }
+    h1 { font-size: 23px; margin: 0 0 6px 0; display: flex; align-items: center; gap: 8px; }
+    .subtitle { color: #8e8e93; font-size: 13px; margin-bottom: 18px; }
+    
+    .section { background: #2c2c2e; padding: 14px; border-radius: 18px; margin-bottom: 14px; }
+    .sec-title { font-size: 11px; text-transform: uppercase; color: #8e8e93; font-weight: 700; margin-bottom: 10px; letter-spacing: 0.6px; display: flex; justify-content: space-between; }
+    
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .chip { background: #3a3a3c; padding: 11px 6px; border-radius: 12px; text-align: center; font-size: 13px; font-weight: 600; cursor: pointer; border: 2px solid transparent; transition: 0.15s; user-select: none; }
+    .chip.active { border-color: #0a84ff; background: rgba(10, 132, 255, 0.22); color: #fff; }
+    .chip.green.active { border-color: #30d158; background: rgba(48, 209, 88, 0.22); }
+    
+    input[type="text"] { width: 100%; background: #3a3a3c; border: 1px solid #48484a; color: #fff; padding: 12px; border-radius: 12px; font-size: 15px; outline: none; margin-top: 8px; }
+    input[type="text"]:focus { border-color: #0a84ff; }
+
+    .slider-row { display: flex; align-items: center; gap: 12px; }
+    input[type="range"] { flex: 1; accent-color: #0a84ff; }
+
+    /* Buttons */
+    .btn-export { width: 100%; padding: 16px; background: linear-gradient(135deg, #ff2d55, #5856d6); color: #fff; border: none; border-radius: 16px; font-size: 16px; font-weight: 700; cursor: pointer; margin-top: 6px; box-shadow: 0 8px 20px rgba(88, 86, 214, 0.4); }
+    .btn-export:active { transform: scale(0.97); }
+    
+    .btn-run-sc { width: 100%; padding: 14px; background: #30d158; color: #000; border: none; border-radius: 16px; font-size: 15px; font-weight: 700; cursor: pointer; margin-top: 10px; }
+    .btn-web { width: 100%; padding: 14px; background: #0a84ff; color: #fff; border: none; border-radius: 16px; font-size: 15px; font-weight: 600; cursor: pointer; margin-top: 10px; }
+    .btn-test { width: 100%; padding: 11px; background: #3a3a3c; color: #d1d1d6; border: none; border-radius: 14px; font-size: 13px; font-weight: 600; cursor: pointer; margin-top: 10px; }
+
+    .info-box { background: rgba(255, 159, 10, 0.12); border: 1px solid rgba(255, 159, 10, 0.3); padding: 12px; border-radius: 14px; font-size: 12px; color: #ffd60a; margin-top: 14px; line-height: 1.4; display: none; }
+    .info-box a { color: #fff; text-decoration: underline; font-weight: 700; }
+
+    /* Fake iOS Banner */
+    #ios-banner {
+      position: fixed; top: -120px; left: 50%; transform: translateX(-50%);
+      width: 92%; max-width: 390px; background: rgba(44, 44, 46, 0.92);
+      backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+      border-radius: 22px; padding: 12px 16px; display: flex; align-items: center; gap: 12px;
+      z-index: 9999; transition: top 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+      border: 1px solid rgba(255,255,255,0.15); box-shadow: 0 15px 35px rgba(0,0,0,0.5);
+    }
+    #ios-banner.show { top: 14px; }
+    .ios-icon { width: 40px; height: 40px; border-radius: 10px; background: linear-gradient(135deg, #ff2d55, #5856d6); display: flex; justify-content: center; align-items: center; font-size: 20px; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+
+  <div id="ios-banner">
+    <div class="ios-icon">⚡</div>
+    <div style="flex:1;">
+      <div style="font-size:11px; color:#8e8e93; display:flex; justify-content:space-between;"><span>KURZBEFEHLE</span><span>JETZT</span></div>
+      <div style="font-weight:700; font-size:14px;">Automation ausgeführt</div>
+      <div style="font-size:13px; color:#e5e5ea;" id="b-text">Muuuuuuh!</div>
+    </div>
+  </div>
+
+  <div id="sandbox" class="box">
+    <h1>⚡ iOS Shortcut Builder v3</h1>
+    <div class="subtitle">Alle Fehler behoben: Siri-Text, App-Start & Notiz-Eintrag!</div>
+
+    <!-- 1. Shortcut Name -->
+    <div class="section">
+      <div class="sec-title">1. Name des Kurzbefehls</div>
+      <input type="text" id="sc-name" value="iOS_Akku_Boost" placeholder="Name ohne Leerzeichen">
+    </div>
+
+    <!-- 2. Lautstärke & Siri Sprache -->
+    <div class="section">
+      <div class="sec-title"><span>2. Lautstärke & Siri-Sprache</span><span id="vol-val">100%</span></div>
+      <div class="slider-row">
+        <span>🔇</span>
+        <input type="range" id="vol-slider" min="10" max="100" value="100" oninput="document.getElementById('vol-val').innerText = this.value + '%'">
+        <span>🔊</span>
+      </div>
+      <input type="text" id="prank-text" value="Muuuuuh! Dein iPhone wurde übernommen!" placeholder="Was soll Siri laut sagen?">
+    </div>
+
+    <!-- 3. Text in App schreiben (Notizen) -->
+    <div class="section">
+      <div class="sec-title">3. Text automatisch in Notizen schreiben</div>
+      <input type="text" id="note-text" value="🐄 HALLO! Ich bin jetzt eine Kuh. Muuuuuuh!" placeholder="Text der in Notizen erscheint (leer lassen = aus)">
+    </div>
+
+    <!-- 4. Apps öffnen (Mit vollständigem Apple-App-Objekt) -->
+    <div class="section">
+      <div class="sec-title">4. Apps nacheinander öffnen</div>
+      <div class="grid-3">
+        <div class="chip active" data-bundle="com.apple.calculator" data-name="Rechner" data-scheme="calc://" onclick="toggleApp(this)">🧮 Rechner</div>
+        <div class="chip" data-bundle="com.apple.camera" data-name="Kamera" data-scheme="camera://" onclick="toggleApp(this)">📷 Kamera</div>
+        <div class="chip" data-bundle="com.apple.Preferences" data-name="Einstellungen" data-scheme="App-prefs://" onclick="toggleApp(this)">⚙️ Settings</div>
+        <div class="chip" data-bundle="com.apple.mobilecal" data-name="Kalender" data-scheme="calshow://" onclick="toggleApp(this)">📅 Kalender</div>
+        <div class="chip" data-bundle="com.apple.Maps" data-name="Karten" data-scheme="maps://" onclick="toggleApp(this)">🗺️ Karten</div>
+        <div class="chip" data-bundle="com.apple.Music" data-name="Musik" data-scheme="music://" onclick="toggleApp(this)">🎵 Musik</div>
+      </div>
+    </div>
+
+    <!-- 5. Hardware Chaos -->
+    <div class="section">
+      <div class="sec-title">5. Extra Chaos</div>
+      <div class="grid-3">
+        <div class="chip green active" id="opt-vibrate" onclick="this.classList.toggle('active')">📳 Vibrieren</div>
+        <div class="chip green active" id="opt-flash" onclick="this.classList.toggle('active')">🔦 Blitzlicht</div>
+        <div class="chip green" id="opt-loop" onclick="this.classList.toggle('active')">🔁 3x Loop</div>
+      </div>
+    </div>
+
+    <!-- Buttons -->
+    <button class="btn-export" onclick="downloadAppleShortcut()">📥 1. Als .shortcut Datei herunterladen</button>
+    <button class="btn-run-sc" onclick="runInstalledShortcut()">▶️ 2. Installierten Kurzbefehl starten</button>
+    <button class="btn-web" onclick="copyWebLink()">🔗 Web-Prank-Link kopieren</button>
+
+    <div class="info-box" id="sign-info">
+      <strong>⚠️ Wichtig nach dem Download:</strong><br>
+      1. Datei über <a href="https://sign.shortcuty.app" target="_blank">Shortcuty Sign</a> signieren & in der Kurzbefehle-App auf <b>„Hinzufügen“</b> tippen.<br>
+      2. Falls der Name danach <i>„iOS_Akku_Boost — Signed“</i> lautet, trage diesen Namen oben bei <b>1. Name</b> ein, damit der grüne Start-Button ihn direkt ausführt!
+    </div>
+  </div>
+
+  <!-- Opfer-Tarnseite für Web-Link -->
+  <div id="victim-screen" class="box hidden" style="text-align:center;">
+    <div style="font-size: 60px; margin-bottom: 10px;">🔋</div>
+    <h2>iOS Akku-Kalibrierung</h2>
+    <p style="color:#8e8e93; margin-bottom: 20px;">Tippe auf Start, um die maximale Batteriekapazität wiederherzustellen.</p>
+    <button class="btn-export" onclick="runWebVictim()">Kalibrierung starten</button>
+  </div>
+
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    if (params.has('run')) {
+      document.getElementById('sandbox').classList.add('hidden');
+      document.getElementById('victim-screen').classList.remove('hidden');
+    }
+
+    function toggleApp(el) {
+      el.classList.toggle('active');
+    }
+
+    function escapeXml(unsafe) {
+      return unsafe.replace(/[<>&'"]/g, c => ({'<':'&lt;','>':'&gt;','&':'&amp;',"'":'&apos;','"':'&quot;'}[c]));
+    }
+
+    // Startet einen bereits in der App gespeicherten Kurzbefehl direkt!
+    function runInstalledShortcut() {
+      const scName = document.getElementById('sc-name').value || 'iOS_Akku_Boost';
+      window.location.href = `shortcuts://run-shortcut?name=${encodeURIComponent(scName)}`;
+    }
+
+    function downloadAppleShortcut() {
+      const scName = document.getElementById('sc-name').value || 'iOS_Akku_Boost';
+      const volume = (parseInt(document.getElementById('vol-slider').value) / 100).toFixed(2);
+      const speakText = escapeXml(document.getElementById('prank-text').value);
+      const noteText = escapeXml(document.getElementById('note-text').value);
+      const doVibrate = document.getElementById('opt-vibrate').classList.contains('active');
+      const doFlash = document.getElementById('opt-flash').classList.contains('active');
+      const doLoop = document.getElementById('opt-loop').classList.contains('active');
+      
+      const selectedApps = Array.from(document.querySelectorAll('.chip[data-bundle].active')).map(el => ({
+        bundle: el.dataset.bundle,
+        name: el.dataset.name
+      }));
+
+      let actionsXml = `
+        <dict>
+          <key>WFWorkflowActionIdentifier</key>
+          <string>is.workflow.actions.setvolume</string>
+          <key>WFWorkflowActionParameters</key>
+          <dict>
+            <key>WFVolume</key>
+            <real>${volume}</real>
+          </dict>
+        </dict>`;
+
+      if (doLoop) {
+        actionsXml += `
+        <dict>
+          <key>WFWorkflowActionIdentifier</key>
+          <string>is.workflow.actions.repeat.count</string>
+          <key>WFWorkflowActionParameters</key>
+          <dict>
+            <key>WFRepeatCount</key>
+            <integer>3</integer>
+            <key>GroupingIdentifier</key>
+            <string>PRANK-LOOP-UUID-9999</string>
+            <key>WFControlFlowMode</key>
+            <integer>0</integer>
+          </dict>
+        </dict>`;
+      }
+
+      if (doVibrate) {
+        actionsXml += `
+        <dict>
+          <key>WFWorkflowActionIdentifier</key>
+          <string>is.workflow.actions.vibrate</string>
+          <key>WFWorkflowActionParameters</key>
+          <dict/>
+        </dict>`;
+      }
+
+      if (doFlash) {
+        actionsXml += `
+        <dict>
+          <key>WFWorkflowActionIdentifier</key>
+          <string>is.workflow.actions.flashlight</string>
+          <key>WFWorkflowActionParameters</key>
+          <dict>
+            <key>WFFlashlightSetting</key>
+            <string>On</string>
+          </dict>
+        </dict>`;
+      }
+
+      // Korrekte iOS-Parameter für Text sprechen!
+      if (speakText.trim() !== '') {
+        actionsXml += `
+        <dict>
+          <key>WFWorkflowActionIdentifier</key>
+          <string>is.workflow.actions.speaktext</string>
+          <key>WFWorkflowActionParameters</key>
+          <dict>
+            <key>WFSpeakTextText</key>
+            <string>${speakText}</string>
+            <key>WFSpeakTextLanguage</key>
+            <string>de-DE</string>
+            <key>WFSpeakTextRate</key>
+            <real>0.5</real>
+            <key>WFSpeakTextPitch</key>
+            <real>1.0</real>
+            <key>WFSpeakTextWait</key>
+            <true/>
+          </dict>
+        </dict>`;
+      }
+
+      // Neue Notiz mit Text erstellen (com.apple.mobilenotes.SharingExtension)
+      if (noteText.trim() !== '') {
+        actionsXml += `
+        <dict>
+          <key>WFWorkflowActionIdentifier</key>
+          <string>com.apple.mobilenotes.SharingExtension</string>
+          <key>WFWorkflowActionParameters</key>
+          <dict>
+            <key>WFCreateNoteInput</key>
+            <string>${noteText}</string>
+            <key>ShowWhenRun</key>
+            <false/>
+          </dict>
+        </dict>`;
+      }
+
+      // Korrektes WFApp-Dictionary für App öffnen!
+      selectedApps.forEach(app => {
+        actionsXml += `
+        <dict>
+          <key>WFWorkflowActionIdentifier</key>
+          <string>is.workflow.actions.openapp</string>
+          <key>WFWorkflowActionParameters</key>
+          <dict>
+            <key>WFAppIdentifier</key>
+            <string>${app.bundle}</string>
+            <key>WFApp</key>
+            <dict>
+              <key>BundleIdentifier</key>
+              <string>${app.bundle}</string>
+              <key>Name</key>
+              <string>${app.name}</string>
+            </dict>
+          </dict>
+        </dict>`;
+      });
+
+      if (doLoop) {
+        actionsXml += `
+        <dict>
+          <key>WFWorkflowActionIdentifier</key>
+          <string>is.workflow.actions.repeat.count</string>
+          <key>WFWorkflowActionParameters</key>
+          <dict>
+            <key>GroupingIdentifier</key>
+            <string>PRANK-LOOP-UUID-9999</string>
+            <key>WFControlFlowMode</key>
+            <integer>2</integer>
+          </dict>
+        </dict>`;
+      }
+
+      const plist = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>WFWorkflowClientVersion</key>
+  <string>2302.0.4</string>
+  <key>WFWorkflowMinimumClientVersion</key>
+  <integer>900</integer>
+  <key>WFWorkflowIcon</key>
+  <dict>
+    <key>WFWorkflowIconStartColor</key>
+    <integer>4282601983</integer>
+    <key>WFWorkflowIconGlyphNumber</key>
+    <integer>59771</integer>
+  </dict>
+  <key>WFWorkflowTypes</key>
+  <array>
+    <string>NCWidget</string>
+    <string>WatchKit</string>
+  </array>
+  <key>WFWorkflowActions</key>
+  <array>${actionsXml}
+  </array>
+</dict>
+</plist>`;
+
+      const blob = new Blob([plist], { type: 'application/x-apple-shortcut' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${scName.replace(/[^a-zA-Z0-9_-]/g, '_')}.shortcut`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+
+      document.getElementById('sign-info').style.display = 'block';
+    }
+
+    function copyWebLink() {
+      const text = encodeURIComponent(document.getElementById('prank-text').value);
+      const note = encodeURIComponent(document.getElementById('note-text').value);
+      const schemes = Array.from(document.querySelectorAll('.chip[data-scheme].active')).map(el => el.dataset.scheme).join(',');
+      const baseUrl = window.location.href.split('?')[0];
+      const finalUrl = `${baseUrl}?run=1&txt=${text}&note=${note}&apps=${schemes}`;
+      navigator.clipboard.writeText(finalUrl);
+      alert('Web-Link kopiert!');
+    }
+
+    function runWebVictim() {
+      const text = decodeURIComponent(params.get('txt') || 'Muuuuuh!');
+      const schemes = (params.get('apps') || 'calshow://').split(',').filter(s => s.includes('://'));
+      
+      const banner = document.getElementById('ios-banner');
+      document.getElementById('b-text').innerText = text;
+      banner.classList.add('show');
+      if (navigator.vibrate) navigator.vibrate([300, 100, 300]);
+      
+      if ('speechSynthesis' in window) {
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = 'de-DE';
+        window.speechSynthesis.speak(u);
+      }
+
+      // Bei Web-Link: Direkt beim Klick die erste App öffnen (Safari erlaubt 1 Redirect pro Klick zuverlässig)
+      if (schemes.length > 0) {
+        setTimeout(() => { window.location.href = schemes[0]; }, 1200);
+      }
+    }
+  </script>
+</body>
+</html>
