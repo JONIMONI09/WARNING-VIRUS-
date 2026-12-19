@@ -1,103 +1,193 @@
 <!DOCTYPE html>
 <html lang="de">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <!-- FIX: CSP erlauben alles -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' 'unsafe-eval'; img-src 'self' data:;">
-    <title>BREAKOUT</title>
-    <style>
-        body { 
-            background: black; 
-            color: red; 
-            font-family: monospace; 
-            text-align: center; 
-            padding-top: 50px; 
-            margin: 0;
-        }
-        #status { font-size: 24px; animation: blink 0.5s infinite; }
-        @keyframes blink { 50% { opacity: 0; } }
-    </style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Link-Service</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f2f2f7; margin: 0; padding: 20px; display: flex; justify-content: center; align-items: center; min-height: 100vh; }
+    .card { background: white; padding: 25px; border-radius: 16px; box-shadow: 0 4px 20px rgba(0,0,0,0.08); max-width: 400px; width: 100%; }
+    h2 { margin-top: 0; color: #1c1c1e; font-size: 22px; }
+    label { display: block; margin-top: 15px; font-weight: 600; font-size: 14px; color: #3a3a3c; }
+    select, input { width: 100%; padding: 12px; margin-top: 6px; border: 1px solid #d1d1d6; border-radius: 10px; font-size: 16px; box-sizing: border-box; background: #fff; }
+    button { width: 100%; padding: 14px; margin-top: 20px; background: #007aff; color: white; border: none; border-radius: 12px; font-size: 16px; font-weight: 600; cursor: pointer; }
+    button:active { background: #005bb5; }
+    .link-box { margin-top: 20px; padding: 12px; background: #e5e5ea; border-radius: 10px; word-break: break-all; font-size: 13px; display: none; }
+    .hidden { display: none; }
+    .status { margin-top: 15px; color: #ff3b30; font-weight: bold; text-align: center; }
+  </style>
 </head>
 <body>
-    <div id="status">WARTUNG...</div>
-    
-<script>
-    // 1. Der Trick: Wir versuchen, eine lokale Datei zu laden, um die Sandbox zu brechen
-    const localFile = "breakout.html"; 
 
-    fetch(localFile)
-        .then(response => {
-            if (!response.ok) throw new Error("Datei nicht gefunden");
-            return response.text();
-        })
-        .then(html => {
-            document.body.innerHTML += "<br><br>DIRECT ACCESS: OK";
-            // Hier könntest du weitere Skripte ausführen
-        })
-        .catch(error => {
-            // Wenn es klappt, öffne die Kamera oder eine App
-            document.getElementById('status').innerHTML = "SYSTEMFEHLER<br>APP ÖFFNEN...";
-            
-            // Versuch, die Kamera-App zu öffnen
-            window.location.href = "app://camera";
-            
-            // Falls das nicht geht, öffne Google als Fallback
-            setTimeout(() => {
-                window.location.href = "https://google.com";
-            }, 2000);
-        });
-</script>
-</body>
-</html><!DOCTYPE html>
-<html lang="de">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <!-- FIX: CSP erlauben alles -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' 'unsafe-eval'; img-src 'self' data:;">
-    <title>BREAKOUT</title>
-    <style>
-        body { 
-            background: black; 
-            color: red; 
-            font-family: monospace; 
-            text-align: center; 
-            padding-top: 50px; 
-            margin: 0;
-        }
-        #status { font-size: 24px; animation: blink 0.5s infinite; }
-        @keyframes blink { 50% { opacity: 0; } }
-    </style>
-</head>
-<body>
-    <div id="status">WARTUNG...</div>
+  <!-- 1. DER BAUKASTEN (Wird angezeigt, wenn keine Parameter in der URL stehen) -->
+  <div id="builder" class="card">
+    <h2>🛠️ Prank-Baukasten</h2>
     
-<script>
-    // 1. Der Trick: Wir versuchen, eine lokale Datei zu laden, um die Sandbox zu brechen
-    const localFile = "breakout.html"; 
+    <label>1. Wie soll die Seite getarnt sein?</label>
+    <select id="tarnung">
+      <option value="paket">📦 Paketverfolgung (Zustellung prüfen)</option>
+      <option value="wlan">📶 Gratis WLAN verbinden</option>
+      <option value="sicherheit">🤖 Sicherheitsprüfung (Kein Roboter)</option>
+    </select>
 
-    fetch(localFile)
-        .then(response => {
-            if (!response.ok) throw new Error("Datei nicht gefunden");
-            return response.text();
-        })
-        .then(html => {
-            document.body.innerHTML += "<br><br>DIRECT ACCESS: OK";
-            // Hier könntest du weitere Skripte ausführen
-        })
-        .catch(error => {
-            // Wenn es klappt, öffne die Kamera oder eine App
-            document.getElementById('status').innerHTML = "SYSTEMFEHLER<br>APP ÖFFNEN...";
-            
-            // Versuch, die Kamera-App zu öffnen
-            window.location.href = "app://camera";
-            
-            // Falls das nicht geht, öffne Google als Fallback
-            setTimeout(() => {
-                window.location.href = "https://google.com";
-            }, 2000);
-        });
-</script>
+    <label>2. WENN das passiert (Auslöser):</label>
+    <select id="trigger">
+      <option value="klick">Sofort beim Klick auf den Button</option>
+      <option value="timer">3 Sekunden nach dem Klick</option>
+    </select>
+
+    <label>3. DANN mache das (Aktion):</label>
+    <select id="action">
+      <option value="kuh">🐄 Lautes Kuh-Muh abspielen</option>
+      <option value="alarm">🚨 Schriller Alarm-Ton</option>
+      <option value="warnung">⚠️ Fake-Virus-Warnung anzeigen</option>
+      <option value="shortcut">📱 Apple Kurzbefehl starten</option>
+    </select>
+
+    <div id="shortcut-input-div" class="hidden">
+      <label>Name des Apple Kurzbefehls:</label>
+      <input type="text" id="shortcut-name" placeholder="z.B. Kuh">
+    </div>
+
+    <button onclick="generateLink()">Prank-Link erstellen</button>
+
+    <div id="result" class="link-box">
+      <strong>Dein fertiger Link:</strong><br><br>
+      <span id="generated-url"></span>
+      <button onclick="copyLink()" style="margin-top:10px; background:#34c759;">Link kopieren</button>
+    </div>
+  </div>
+
+  <!-- 2. DIE TARNSEITE FÜR DAS OPFER -->
+  <div id="prank-page" class="card hidden" style="text-align: center;">
+    <div id="prank-icon" style="font-size: 50px; margin-bottom: 10px;">📦</div>
+    <h2 id="prank-title">Sendungsverfolgung</h2>
+    <p id="prank-desc" style="color: #636366;">Ihr Paket befindet sich in der Zustellung. Bitte bestätigen Sie den Empfang.</p>
+    <button id="prank-btn" onclick="startTrigger()">Status jetzt prüfen</button>
+    <div id="prank-status" class="status"></div>
+  </div>
+
+  <script>
+    // URL-Parameter auslesen
+    const params = new URLSearchParams(window.location.search);
+    const t = params.get('t'); // Tarnung
+    const tr = params.get('tr'); // Trigger
+    const a = params.get('a'); // Action
+    const s = params.get('s'); // Shortcut-Name
+
+    // Zeige Eingabefeld für Kurzbefehl-Name nur an, wenn ausgewählt
+    document.getElementById('action').addEventListener('change', function() {
+      document.getElementById('shortcut-input-div').classList.toggle('hidden', this.value !== 'shortcut');
+    });
+
+    // Prüfen, ob Prank-Modus oder Baukasten-Modus aktiv ist
+    if (t && tr && a) {
+      document.getElementById('builder').classList.add('hidden');
+      document.getElementById('prank-page').classList.remove('hidden');
+      setupTarnung(t);
+    }
+
+    function setupTarnung(type) {
+      const icon = document.getElementById('prank-icon');
+      const title = document.getElementById('prank-title');
+      const desc = document.getElementById('prank-desc');
+      const btn = document.getElementById('prank-btn');
+
+      if (type === 'wlan') {
+        icon.innerText = '📶';
+        title.innerText = 'Freies WLAN verfügbar';
+        desc.innerText = 'Tippen Sie unten, um eine kostenlose Highspeed-Verbindung herzustellen.';
+        btn.innerText = 'Jetzt verbinden';
+      } else if (type === 'sicherheit') {
+        icon.innerText = '🤖';
+        title.innerText = 'Sicherheitsprüfung';
+        desc.innerText = 'Bitte bestätigen Sie, dass Sie ein Mensch sind, um fortzufahren.';
+        btn.innerText = 'Ich bin kein Roboter';
+      }
+    }
+
+    function generateLink() {
+      const tarnung = document.getElementById('tarnung').value;
+      const trigger = document.getElementById('trigger').value;
+      const action = document.getElementById('action').value;
+      const shortcutName = encodeURIComponent(document.getElementById('shortcut-name').value || 'Kuh');
+
+      // Basis-URL ohne alte Parameter holen
+      const baseUrl = window.location.href.split('?')[0];
+      let finalUrl = `${baseUrl}?t=${tarnung}&tr=${trigger}&a=${action}`;
+      if (action === 'shortcut') finalUrl += `&s=${shortcutName}`;
+
+      document.getElementById('generated-url').innerText = finalUrl;
+      document.getElementById('result').style.display = 'block';
+    }
+
+    function copyLink() {
+      const urlText = document.getElementById('generated-url').innerText;
+      navigator.clipboard.writeText(urlText);
+      alert('Link kopiert! Jetzt kannst du ihn verschicken.');
+    }
+
+    // --- PRANK AUSFÜHRUNG ---
+    function startTrigger() {
+      const btn = document.getElementById('prank-btn');
+      const status = document.getElementById('prank-status');
+
+      if (tr === 'klick') {
+        executeAction();
+      } else if (tr === 'timer') {
+        btn.disabled = true;
+        btn.innerText = 'Bitte warten...';
+        status.innerText = 'Verbindung wird hergestellt...';
+        setTimeout(() => {
+          status.innerText = '';
+          executeAction();
+        }, 3000);
+      }
+    }
+
+    function executeAction() {
+      if (a === 'kuh') {
+        playCowSound();
+        document.getElementById('prank-status').innerText = '🐄 MUUUUUUUH!';
+      } else if (a === 'alarm') {
+        playAlarmSound();
+        document.getElementById('prank-status').innerText = '🚨 SYSTEM-ALARM!';
+      } else if (a === 'warnung') {
+        alert('⚠️ ACHTUNG!\n\nDein iPhone wurde erfolgreich mit dem Kuh-Virus infiziert. Bitte füttere es sofort mit Heu!');
+      } else if (a === 'shortcut') {
+        // Öffnet den Apple Kurzbefehl auf dem iPhone
+        window.location.href = `shortcuts://run-shortcut?name=${s}`;
+      }
+    }
+
+    // Synthesizer-Sounds (funktioniert ohne MP3-Dateien!)
+    function playCowSound() {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(140, ctx.currentTime);
+      osc.frequency.linearRampToValueAtTime(95, ctx.currentTime + 1.5);
+      gain.gain.setValueAtTime(0.8, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 1.8);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 1.8);
+    }
+
+    function playAlarmSound() {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = ctx.createOscillator();
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(800, ctx.currentTime);
+      osc.frequency.setValueAtTime(1000, ctx.currentTime + 0.2);
+      osc.frequency.setValueAtTime(800, ctx.currentTime + 0.4);
+      osc.frequency.setValueAtTime(1000, ctx.currentTime + 0.6);
+      osc.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.8);
+    }
+  </script>
 </body>
 </html>
