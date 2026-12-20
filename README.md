@@ -29,6 +29,8 @@ Live Demo (GitHub Pages): https://jonimoni09.github.io/solaris-arena-3d/
 - [`docs/BODYGUARDS.md`](docs/BODYGUARDS.md) — 12-bodyguard dual-ring system, mastery & shield sharing
 - [`docs/MULTIPLAYER_P2P_2026.md`](docs/MULTIPLAYER_P2P_2026.md) — 2026 browser P2P hosting research (Trystero, PeerJS, Metered Realtime, Cloudflare Durable Objects)
 - [`docs/FEATURES_ROADMAP.md`](docs/FEATURES_ROADMAP.md) — Prioritized feature roadmap (Nicknames, Room Codes, Co-op, Replay, Leaderboards)
+- [`SECURITY.md`](SECURITY.md) — Private maintainer-only vulnerability reporting, strict CSP & privacy policy
+- [`docs/PRIVATE_BOT_ARCHITECTURE.md`](docs/PRIVATE_BOT_ARCHITECTURE.md) — Zero-account background sync relay (`workers/sync-proxy/worker.js`)
 
 ## Automated Testing
 

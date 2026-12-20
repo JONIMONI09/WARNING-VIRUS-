@@ -1,23 +1,25 @@
-name: Bug Report
-description: Report a gameplay crash, console error, visual glitch, or broken mechanic.
+name: Bug Report (Public)
+description: Report a non-sensitive gameplay bug. For security or private issues, use Private Vulnerability Reporting instead.
 title: "[BUG] "
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thank you for reporting a bug! Please note that this repository also uses automated `[SA3D-SYNC]` issues as a structured **data storage intake** for leaderboards and clans. Do **not** submit free-form chat here.
+        > **Privacy Notice:** Public GitHub Issues are visible to **everyone**. Never post security vulnerabilities, private player data, passwords, or tokens here.
+        >
+        > For **private, maintainer-only reports**, use **[Private Security Report](https://github.com/JONIMONI09/solaris-arena-3d/security/advisories/new)** instead.
   - type: textarea
     id: summary
     attributes:
       label: What happened?
-      description: Describe the bug clearly and how to reproduce it.
+      description: Describe the non-sensitive bug clearly and how to reproduce it.
     validations:
       required: true
   - type: textarea
     id: console_log
     attributes:
       label: Console Errors / Version
-      description: Paste any browser console error messages and the app version shown in the menu.
+      description: Paste any sanitized browser console error messages and the app version shown in the menu.
     validations:
       required: false

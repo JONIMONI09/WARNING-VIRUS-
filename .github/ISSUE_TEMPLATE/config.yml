@@ -1,8 +1,14 @@
 blank_issues_enabled: false
 contact_links:
+  - name: Private Security & Maintainer-Only Report
+    url: https://github.com/JONIMONI09/solaris-arena-3d/security/advisories/new
+    about: Submit security issues or sensitive reports privately — visible ONLY to repository maintainers.
+  - name: Security Policy & Privacy Guide
+    url: https://github.com/JONIMONI09/solaris-arena-3d/blob/main/SECURITY.md
+    about: Read how private reporting, strict CSP, and data privacy work.
   - name: Play Solaris Arena 3D Live
     url: https://jonimoni09.github.io/solaris-arena-3d/
     about: Launch the live game directly on GitHub Pages.
-  - name: Documentation & P2P Architecture
-    url: https://github.com/JONIMONI09/solaris-arena-3d/blob/main/docs/README.md
-    about: Read project rules, architecture, testing, and 2026 P2P hosting guides.
+  - name: Account-Free Background Bot Setup
+    url: https://github.com/JONIMONI09/solaris-arena-3d/blob/main/docs/PRIVATE_BOT_ARCHITECTURE.md
+    about: Learn how to sync scores and reports in the background without public issues or player GitHub accounts.

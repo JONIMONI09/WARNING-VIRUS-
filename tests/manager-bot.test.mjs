@@ -484,3 +484,26 @@ test('v7.9.0: index.html CSP allows exact 3 Trystero wss relays without wildcard
   };
   walk(vendorRoot);
 });
+
+test('v7.9.1: SECURITY.md, private VULNERABILITY_REPORT.yml, templates & sync-proxy worker pass security checks', () => {
+  const secMd = fs.readFileSync('SECURITY.md', 'utf8');
+  assert.match(secMd, /security\/advisories\/new/);
+  assert.match(secMd, /Private Vulnerability Reporting/);
+
+  const vulnForm = fs.readFileSync('.github/VULNERABILITY_REPORT.yml', 'utf8');
+  assert.match(vulnForm, /strictly private/);
+
+  const cfg = fs.readFileSync('.github/ISSUE_TEMPLATE/config.yml', 'utf8');
+  assert.match(cfg, /blank_issues_enabled:\s*false/);
+  assert.match(cfg, /security\/advisories\/new/);
+
+  const wf = fs.readFileSync('.github/workflows/game-manager-bot.yml', 'utf8');
+  assert.match(wf, /repository_dispatch:/);
+  assert.match(wf, /sa3d_sync/);
+
+  const worker = fs.readFileSync('workers/sync-proxy/worker.js', 'utf8');
+  assert.match(worker, /https:\/\/jonimoni09\.github\.io/);
+  assert.match(worker, /\/dispatches/);
+  assert.equal(worker.includes('innerHTML'), false);
+  assert.equal(/ghp_[A-Za-z0-9]+/.test(worker), false);
+});

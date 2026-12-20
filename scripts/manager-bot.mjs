@@ -724,11 +724,28 @@ export function buildOnboardingComment() {
     '',
     'Because this issue does not have a valid issue type selected, it has been automatically labeled **`needs-type`**, **closed**, and **locked**. Please open a new issue using one of the structured forms.',
     '',
-    '_Note: GitHub Actions tokens cannot delete issues directly; closing and locking keeps the tracker clean._',
+    '- **Private Security Report (Maintainers Only):** https://github.com/JONIMONI09/solaris-arena-3d/security/advisories/new',
+    '',
+    '_Note: Public GitHub Issues are visible to everyone. Never post personal data or secrets here._',
   ].join('\n');
 }
 
 async function runCli() {
+  const eventName = process.env.EVENT_NAME || '';
+  const dispatchPayloadRaw = process.env.DISPATCH_PAYLOAD || '';
+  const dataDir = path.resolve(process.cwd(), 'data');
+
+  if (eventName === 'repository_dispatch' && dispatchPayloadRaw && dispatchPayloadRaw !== 'null') {
+    const dispatchBody = '```json\n' + dispatchPayloadRaw + '\n```';
+    const result = processSubmissionFiles(dataDir, dispatchBody);
+    console.log(`[ManagerBot] ${new Date().toISOString()} event=repository_dispatch accepted=${result.ok}`);
+    if (!result.ok) console.warn('[ManagerBot] Rejected dispatch:', result.reason);
+    if (process.env.GITHUB_OUTPUT) {
+      fs.appendFileSync(process.env.GITHUB_OUTPUT, `accepted=${result.ok ? 'true' : 'false'}\n`, 'utf8');
+    }
+    return;
+  }
+
   const issueTitle = process.env.ISSUE_TITLE || '';
   const issueLabelsRaw = process.env.ISSUE_LABELS || '[]';
   let issueLabels = [];
@@ -742,7 +759,6 @@ async function runCli() {
   const issueNumber = Number(process.env.ISSUE_NUMBER || '0');
   const repo = process.env.GITHUB_REPOSITORY || '';
   const token = process.env.GITHUB_TOKEN || '';
-  const dataDir = path.resolve(process.cwd(), 'data');
   const issueType = classifyIssue({ title: issueTitle, labels: issueLabels });
 
   console.log(`[ManagerBot] ${new Date().toISOString()} issue=#${issueNumber} type=${issueType}`);

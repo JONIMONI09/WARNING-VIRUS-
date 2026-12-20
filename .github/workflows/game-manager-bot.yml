@@ -3,6 +3,8 @@ name: Game Manager Bot
 on:
   issues:
     types: [opened, edited]
+  repository_dispatch:
+    types: [sa3d_sync]
   workflow_dispatch:
 
 permissions:
@@ -14,7 +16,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  process-issue:
+  process-submission:
     runs-on: ubuntu-latest
 
     steps:
@@ -28,15 +30,17 @@ jobs:
         with:
           node-version: "20"
 
-      - name: Run Manager Bot (Sync Validation & Issue Onboarding)
+      - name: Run Manager Bot (Sync Validation, Background Dispatch & Onboarding)
         id: bot
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
           ISSUE_NUMBER: ${{ github.event.issue.number }}
           ISSUE_TITLE: ${{ github.event.issue.title }}
           ISSUE_LABELS: ${{ toJSON(github.event.issue.labels.*.name) }}
           ISSUE_BODY: ${{ github.event.issue.body }}
+          DISPATCH_PAYLOAD: ${{ toJSON(github.event.client_payload.record) }}
         run: node scripts/manager-bot.mjs
 
       - name: Commit and push updated data files

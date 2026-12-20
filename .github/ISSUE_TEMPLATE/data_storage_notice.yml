@@ -1,20 +1,21 @@
-name: Data Sync & Storage Info (Automated)
-description: Explains how automated [SA3D-SYNC] player profile & clan storage works.
+name: Data Sync & Storage Info (Legacy Automated Intake)
+description: Explains how [SA3D-SYNC] works and how to switch to private, account-free background sync.
 title: "[SA3D-SYNC] "
 labels: ["data-sync"]
 body:
   - type: markdown
     attributes:
       value: |
-        **Important:** This repository uses GitHub Issues as an automated **storage intake** for Solaris Arena 3D player profiles, clans, and leaderboards.
+        **Important Privacy Notice:** Issues created in a **public** GitHub repository are always publicly visible — GitHub cannot make public issues maintainer-only.
 
-        - Use the in-game **"Sync Score / Profile"** button to generate a valid JSON packet automatically.
-        - Do **not** type manual messages here — invalid or untyped issues are automatically replied to, labeled, closed, and locked by the **Solaris Manager Bot**.
-        - For bugs or ideas, please select **Bug Report** or **Feature Request** instead.
+        - Do **not** type personal data, passwords, or private messages here.
+        - Invalid or manual issues are automatically replied to, labeled, closed, and locked by the **Solaris Manager Bot**.
+        - **Want zero public issues & zero GitHub accounts required for players?** Deploy the background relay worker documented in [`docs/PRIVATE_BOT_ARCHITECTURE.md`](https://github.com/JONIMONI09/solaris-arena-3d/blob/main/docs/PRIVATE_BOT_ARCHITECTURE.md).
+        - For private maintainer-only reports, use **[Private Security Report](https://github.com/JONIMONI09/solaris-arena-3d/security/advisories/new)**.
   - type: textarea
     id: payload
     attributes:
       label: Automated JSON Payload
-      description: Pre-filled automatically by the game's Sync button.
+      description: Pre-filled automatically by the game's Sync button (do not include personal data).
     validations:
       required: true

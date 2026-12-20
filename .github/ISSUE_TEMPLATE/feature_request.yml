@@ -1,12 +1,14 @@
-name: Feature Request
-description: Propose a new gameplay feature, weapon, map, or multiplayer improvement.
+name: Feature Request (Public)
+description: Propose a public gameplay feature, weapon, map, or multiplayer improvement.
 title: "[FEATURE] "
 labels: ["enhancement"]
 body:
   - type: markdown
     attributes:
       value: |
-        Please describe your idea concisely. Remember: this issue tracker is structured for **Bug Reports**, **Feature Requests**, and automated **`[SA3D-SYNC]` data storage packets** only.
+        > **Privacy Notice:** Issues in this public repository are visible to **everyone**. Do not submit private reports, tokens, or personal information here.
+        >
+        > Use **[Private Security Report](https://github.com/JONIMONI09/solaris-arena-3d/security/advisories/new)** for anything meant only for maintainers.
   - type: textarea
     id: idea
     attributes:
