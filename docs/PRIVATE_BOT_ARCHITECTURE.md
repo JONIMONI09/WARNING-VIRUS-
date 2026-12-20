@@ -50,3 +50,5 @@ Because no hosted third-party bot server holds write access to your repository, 
 - **Private Security Report Form (live):** https://github.com/JONIMONI09/solaris-arena-3d/security/advisories/new
 - **Repository Security Settings:** https://github.com/JONIMONI09/solaris-arena-3d/settings/security_analysis
 - **Register New GitHub App:** https://github.com/settings/apps/new
+
+- **One-Click Pre-Filled GitHub App Setup (Manifest):** https://jonimoni09.github.io/solaris-arena-3d/setup-bot.html

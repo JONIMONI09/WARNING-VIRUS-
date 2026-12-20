@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; form-action https://github.com; object-src 'none'; base-uri 'self';">
+  <title>Setup Solaris Manager Bot (One-Click GitHub App Manifest)</title>
+  <link rel="stylesheet" href="css/styles.css?v=7.9.0">
+</head>
+<body>
+  <main class="main-menu" aria-label="Solaris Manager Bot Setup">
+    <div class="menu-card">
+      <div class="menu-badge">GitHub App Manifest · Strictly Private</div>
+      <h1 class="menu-title">SETUP BOT</h1>
+      <p class="menu-subtitle">
+        Click the button below to open GitHub with <strong>Solaris Arena Manager Bot</strong>
+        already pre-filled (name, description, homepage URL, and least-privilege <code>contents: write</code> permission).
+      </p>
+
+      <form action="https://github.com/settings/apps/new" method="post" target="_blank" rel="noopener noreferrer">
+        <input
+          type="hidden"
+          name="manifest"
+          value='{"name":"Solaris-Arena-Manager-Bot","url":"https://jonimoni09.github.io/solaris-arena-3d/","description":"Automated background sync and validation bot for Solaris Arena 3D (zero public issues required).","public":false,"hook_attributes":{"url":"https://jonimoni09.github.io/solaris-arena-3d/","active":false},"default_permissions":{"contents":"write","metadata":"read"},"default_events":[]}'
+        >
+        <button type="submit" class="menu-play-btn">Create Bot on GitHub</button>
+      </form>
+
+      <div class="menu-secondary-row">
+        <a class="chip-btn" href="https://github.com/JONIMONI09/solaris-arena-3d/security/advisories/new" target="_blank" rel="noopener noreferrer">Private Security Report</a>
+        <a class="chip-btn" href="https://github.com/JONIMONI09/solaris-arena-3d/blob/main/docs/PRIVATE_BOT_ARCHITECTURE.md" target="_blank" rel="noopener noreferrer">Architecture Docs</a>
+        <a class="chip-btn" href="./index.html">Back to Game</a>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

@@ -49,3 +49,5 @@ Solaris Arena 3D is designed around **strict browser-side isolation and zero thi
 
 - Never commit API tokens, GitHub App private keys, or personal credentials to this repository.
 - GitHub Secret Scanning and Push Protection are enabled on `JONIMONI09/solaris-arena-3d`.
+
+- **One-Click Pre-Filled GitHub App Setup (Manifest):** https://jonimoni09.github.io/solaris-arena-3d/setup-bot.html
