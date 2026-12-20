@@ -517,6 +517,7 @@ test('v7.9.2: setup-bot.html provides valid zero-JS GitHub App Manifest with str
   assert.ok(m, 'hidden manifest JSON input must exist');
   const manifest = JSON.parse(m[1]);
   assert.equal(manifest.public, false);
+  assert.match(manifest.redirect_url || '', /^https:\/\//);
   assert.equal(manifest.default_permissions.contents, 'write');
   assert.equal(manifest.default_permissions.issues, undefined);
 });
