@@ -523,3 +523,35 @@ test('v7.9.2: setup-bot.html provides valid zero-JS GitHub App Manifest with str
   assert.equal(manifest.default_permissions.contents, 'write');
   assert.equal(manifest.default_permissions.issues, undefined);
 });
+
+import { validateSyncRelayUrl, sendBackgroundSync } from '../js/profile.js';
+
+test('v7.9.3: sendBackgroundSync enforces HTTPS-only relay URL & posts cleanly without opening GitHub', async () => {
+  assert.equal(validateSyncRelayUrl('http://insecure.example.com'), null);
+  assert.equal(validateSyncRelayUrl('javascript:alert(1)'), null);
+  assert.equal(validateSyncRelayUrl('https://sa3d-sync.example.workers.dev'), 'https://sa3d-sync.example.workers.dev/');
+
+  const origFetch = globalThis.fetch;
+  let captured = null;
+  globalThis.fetch = async (url, opts) => {
+    captured = { url: String(url), method: opts?.method, body: JSON.parse(opts?.body || '{}') };
+    return {
+      ok: true,
+      status: 202,
+      json: async () => ({ ok: true, status: 'queued', message: 'Queued via background relay.' }),
+    };
+  };
+  try {
+    const res = await sendBackgroundSync(
+      'https://sa3d-sync.example.workers.dev',
+      { userId: 'SA3D-C048C49A', username: 'JoniMoni', heroSkin: 'Soldier', weaponTier: 2, highScore: 1200, level: 5 }
+    );
+    assert.equal(res.ok, true);
+    assert.equal(res.status, 202);
+    assert.equal(captured.method, 'POST');
+    assert.equal(captured.body.userId, 'SA3D-C048C49A');
+    assert.equal(captured.body.highScore, 1200);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});

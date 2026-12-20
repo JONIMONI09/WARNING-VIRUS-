@@ -273,3 +273,75 @@ export function buildGitHubSyncUrl(repoSlug, record, extra = {}) {
   });
   return `https://github.com/${repoSlug}/issues/new?${params.toString()}`;
 }
+
+/**
+ * Validates that a configured background sync relay URL uses HTTPS only.
+ * @param {unknown} rawUrl
+ * @returns {string | null}
+ */
+export function validateSyncRelayUrl(rawUrl) {
+  if (typeof rawUrl !== 'string') return null;
+  const trimmed = rawUrl.trim();
+  if (!trimmed.startsWith('https://') || trimmed.length > 256) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:' || !parsed.hostname) return null;
+    return parsed.href;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Sends a structured profile sync payload silently to an HTTPS background relay
+ * (e.g., Cloudflare Worker in `workers/sync-proxy/worker.js`) so no GitHub tab opens
+ * and no public GitHub Issue is created.
+ * @param {string} relayUrl
+ * @param {object} record
+ * @param {object} [extra]
+ * @returns {Promise<{ ok: boolean, status?: number, message?: string, error?: string }>}
+ */
+export async function sendBackgroundSync(relayUrl, record, extra = {}) {
+  const safeUrl = validateSyncRelayUrl(relayUrl);
+  if (!safeUrl) {
+    return { ok: false, error: 'Invalid HTTPS relay URL.' };
+  }
+  const clean = createUserRecord(record);
+  const payload = { ...clean };
+  if (extra && extra.friendAction && typeof extra.friendAction === 'object') {
+    payload.friendAction = extra.friendAction;
+  }
+  if (extra && extra.clanAction && typeof extra.clanAction === 'object') {
+    payload.clanAction = extra.clanAction;
+  }
+  try {
+    const resp = await fetch(safeUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    let data = null;
+    try {
+      data = await resp.json();
+    } catch {
+      data = null;
+    }
+    if (!resp.ok || (data && data.ok === false)) {
+      return {
+        ok: false,
+        status: resp.status,
+        error: data?.error || `Relay returned HTTP ${resp.status}.`,
+      };
+    }
+    return {
+      ok: true,
+      status: resp.status,
+      message: data?.message || 'Synced in background.',
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : String(err),
+    };
+  }
+}
