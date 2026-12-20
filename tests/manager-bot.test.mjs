@@ -512,7 +512,9 @@ test('v7.9.2: setup-bot.html provides valid zero-JS GitHub App Manifest with str
   const html = fs.readFileSync('setup-bot.html', 'utf8');
   assert.match(html, /form-action https:\/\/github\.com/);
   assert.match(html, /action="https:\/\/github\.com\/settings\/apps\/new"/);
-  assert.equal(html.includes('<script'), false, 'setup-bot.html must stay zero-JS');
+  assert.equal(/<script(?![^>]*\bsrc=)/i.test(html), false, 'setup-bot.html must not contain inline scripts');
+  assert.match(html, /script-src 'self'/);
+  assert.match(html, /app-manifests|setup-bot\.js/);
   const m = html.match(/value='([^']+)'/);
   assert.ok(m, 'hidden manifest JSON input must exist');
   const manifest = JSON.parse(m[1]);

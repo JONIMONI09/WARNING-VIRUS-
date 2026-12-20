@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; form-action https://github.com; object-src 'none'; base-uri 'self';">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' https://api.github.com; form-action https://github.com; object-src 'none'; base-uri 'self';">
   <title>Setup Solaris Manager Bot (One-Click GitHub App Manifest)</title>
   <link rel="stylesheet" href="css/styles.css?v=7.9.0">
 </head>
@@ -13,9 +13,18 @@
       <div class="menu-badge">GitHub App Manifest · Strictly Private</div>
       <h1 class="menu-title">SETUP BOT</h1>
       <p class="menu-subtitle">
-        Click the button below to open GitHub with <strong>Solaris Arena Manager Bot</strong>
-        already pre-filled (name, description, homepage URL, and least-privilege <code>contents: write</code> permission).
+        Step 1: Click below to open GitHub with <strong>Solaris Arena Manager Bot</strong>
+        pre-filled (<code>contents: write</code>, <code>metadata: read</code>, private).
+        When GitHub redirects back here with <code>?code=...</code>, click <strong>Finalize App</strong> to complete Step 3.
       </p>
+
+      <div id="manifest-code-card" class="drawer-section hidden">
+        <div class="drawer-label">Step 3: Finish Creating Your Bot</div>
+        <p class="hint-text" id="manifest-code-value">Waiting for code...</p>
+        <p class="hint-text"><code id="manifest-cli-cmd"></code></p>
+        <button id="btn-finish-manifest" type="button" class="menu-play-btn">Finalize App on GitHub</button>
+        <p class="hint-text" id="manifest-result">Run this within 1 hour of clicking Create GitHub App.</p>
+      </div>
 
       <form action="https://github.com/settings/apps/new" method="post" target="_blank" rel="noopener noreferrer">
         <input
@@ -33,5 +42,6 @@
       </div>
     </div>
   </main>
+  <script type="module" src="js/setup-bot.js?v=7.9.0"></script>
 </body>
 </html>
