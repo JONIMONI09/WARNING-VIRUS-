@@ -1,6 +1,18 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-19T00:00:00.000Z",
-  "topPlayers": [],
+  "updatedAt": "2026-12-20T15:43:52.327Z",
+  "topPlayers": [
+    {
+      "rank": 1,
+      "userId": "SA3D-C048C49A",
+      "username": "JoniMoni",
+      "clanId": "",
+      "heroSkin": "Soldier",
+      "weaponTier": 1,
+      "level": 3,
+      "highScore": 590,
+      "updatedAt": "2026-12-20T15:43:52.327Z"
+    }
+  ],
   "topClans": []
 }
