@@ -1,32 +1,54 @@
-# Name des Workflows (sichtbar im GitHub Dashboard)
 name: Deploy to GitHub Pages
 
-# Auslöser: Immer wenn Änderungen auf dem main Branch gemerged werden
 on:
   push:
-    branches: [ "main" ]
-  # Ermöglicht manuelles Ausführen aus dem Actions-Tab heraus
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
   workflow_dispatch:
 
-# Berechtigungen für GitHub Pages
 permissions:
   contents: read
   pages: write
   id-token: write
 
-# Konfiguration der Umgebung
 concurrency:
   group: "pages"
   cancel-in-progress: false
 
 jobs:
+  verify:
+    name: Syntax, Security & Unit Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Check ES module syntax
+        run: |
+          for f in js/*.js scripts/*.mjs workers/sync-proxy/*.js; do
+            echo "Checking $f"
+            node --input-type=module --check < "$f"
+          done
+
+      - name: Run all automated tests
+        run: npm test
+
   deploy:
+    name: Deploy to GitHub Pages
+    needs: verify
+    if: github.event_name != 'pull_request'
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
-    
     runs-on: ubuntu-latest
-    
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -37,7 +59,6 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          # Pfad zum Ordner, der deployed werden soll (meistens das Root-Verzeichnis)
           path: '.'
 
       - name: Deploy to GitHub Pages
